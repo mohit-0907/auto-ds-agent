@@ -13,7 +13,12 @@ Server-Sent Events) take a CSV to a number-verified report, a leaderboard and a 
 model; a Docker image runs it all. CI runs the test suites and builds the image on every
 push. `PROJECT_PLAN.md` has the full phase breakdown.
 
-<!-- Demo GIF: docs/demo.gif, recorded with scripts/demo_serve.py (see "Web app"). -->
+![A Titanic run in the web app: attempt 1 fails the sandbox's row-count check, the LLM repairs it on attempt 2, and Hist Gradient Boosting is recommended](docs/demo.gif)
+
+*A real run on the Titanic sample, recorded in [demo mode](#web-app): the first failure is
+staged. The script appends a wrapper that drops one row to attempt 1 (its code is shown in
+the clip), the sandbox rejects it, and attempt 2 is the LLM's own repair after reading that
+error. Waiting stretches play at 8× speed.*
 
 ## Quick start
 
