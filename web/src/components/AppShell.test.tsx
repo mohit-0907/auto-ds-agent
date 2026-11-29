@@ -105,4 +105,15 @@ describe('AppShell', () => {
     expect(screen.getByRole('button', { name: 'Dark theme' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('button', { name: 'Light theme' })).toHaveAttribute('aria-pressed', 'false')
   })
+
+  // jsdom computes no layout, so this can only pin the classes that cap the height; the
+  // real check is a headless-browser screenshot with a run list taller than the screen.
+  it('keeps the shell at screen height so a long run list scrolls inside the sidebar', () => {
+    fakeFetch({ 'GET /api/runs': { status: 200, body: [] } })
+    renderAt('/')
+
+    const sidebar = document.getElementById('sidebar')!
+    expect(sidebar.parentElement).toHaveClass('h-screen', 'grid-rows-[minmax(0,1fr)]')
+    expect(sidebar).toHaveClass('min-h-0', 'min-w-0')
+  })
 })

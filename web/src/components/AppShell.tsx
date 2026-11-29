@@ -36,12 +36,16 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     // Wide: two columns, full viewport height; each column scrolls on its own.
     // Narrow: one column, and the sidebar is either hidden or floating over the page.
-    <div className="grid h-screen grid-cols-1 bg-page text-ink min-[760px]:grid-cols-[268px_minmax(0,1fr)]">
+    // grid-rows-[minmax(0,1fr)]: the one row is exactly the screen height. The default row
+    // is `auto`, which grows to fit the tallest item, so a long run list made the whole
+    // page taller than the screen: two scrollbars, and the sidebar slid away on scroll.
+    <div className="grid h-screen grid-cols-1 grid-rows-[minmax(0,1fr)] bg-page text-ink min-[760px]:grid-cols-[268px_minmax(0,1fr)]">
       <div
         id="sidebar"
-        // min-w-0: a grid item is never narrower than its widest content by default, so a
-        // long run subline would push the sidebar past its 268 px column, over the page.
-        className={`fixed inset-y-0 left-0 z-30 flex w-[268px] min-w-0 min-[760px]:static min-[760px]:w-auto ${
+        // min-w-0 / min-h-0: a grid item is never smaller than its content by default, so
+        // a long run subline would push the sidebar past its 268 px column, and a long run
+        // list past the screen height. With both, the run list scrolls inside the sidebar.
+        className={`fixed inset-y-0 left-0 z-30 flex w-[268px] min-h-0 min-w-0 min-[760px]:static min-[760px]:w-auto ${
           drawerOpen ? 'shadow-card' : 'max-[759px]:hidden'
         }`}
       >
