@@ -160,17 +160,20 @@ def initial_state(
     user_description: str,
     target_column: str | None,
     run_dir: str | Path,
+    trace_id: str | None = None,
 ) -> AgentState:
     """Build the starting state: the inputs, and every other key empty.
 
     AgentState promises every key is always present, so nodes can read any key
-    without guarding against it being absent.
+    without guarding against it being absent. trace_id comes from
+    autods.tracing.new_trace_id() (None when tracing is off).
     """
     return AgentState(
         dataset_path=str(dataset_path),
         user_description=user_description,
         target_column=target_column,
         run_dir=str(run_dir),
+        trace_id=trace_id,
         data_profile=None,
         task_decision=None,
         fe_code=None,

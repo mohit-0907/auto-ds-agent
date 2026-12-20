@@ -28,6 +28,7 @@ import pandas as pd
 import pytest
 from pydantic import BaseModel
 
+from autods import tracing
 from autods.config import PROJECT_ROOT, RANDOM_STATE, ROUTER_MODEL, RUNS_DIR
 from autods.nodes.profiler import profiler_node
 from autods.nodes.router import router_node
@@ -172,7 +173,8 @@ def _correct(case: EvalCase, key: tuple[str, str] | None) -> bool:
 def _run_once(case: EvalCase, path: Path) -> dict:
     state = make_state(dataset_path=str(path), user_description=case.description)
     state.update(profiler_node(state))
-    routed = router_node(state)
+    with tracing.eval_project():  # its LLM call is traced on its own, outside any graph
+        routed = router_node(state)
     raw = routed["task_decision"]
     checked = sanity_check_node({**state, "task_decision": raw})
     final = checked.get("task_decision", raw)

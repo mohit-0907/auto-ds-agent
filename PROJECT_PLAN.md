@@ -326,6 +326,36 @@ The developer is new to React: frontend tasks explain each concept as it appears
 
 **DoD:** clone → `docker run` (or `uv sync && autods serve`) → working web app, no hand-holding.
 
+### Phase 9 — Evaluation v2 & monitoring · ~8h · *added 2026-12-06, after v1*
+Why: the v1 evals sit at the ceiling (10/10 on easy, well-known data, one pass), so they show
+the agent works but can't tell good from great, and they don't answer the central question:
+**does the LLM's feature code beat the fallback recipe?**
+
+- **9.1 LangSmith tracing.** `langsmith` as a direct dependency; tracing on/off by environment
+  only (off by default, never in tests or CI); each graph run tagged with its run ID, dataset
+  and entry point (cli / api / eval); trace ID in `run.json`; LangSmith key never reaches the
+  sandbox; eval runs go to a separate project.
+- **9.2 Router eval v2.** ~30–40 labelled cases: vague descriptions, no target given,
+  misleading column names, two plausible targets, out-of-scope requests that must exit early.
+  Report accuracy (task type and target separately), early-exit precision/recall, calibration
+  (confidence vs. correctness), how often the sanity check fires; 3 repeats.
+- **9.3 FE eval v2.** ~20–25 messier, less famous datasets (OpenML); 3 repeats each.
+  Report first-attempt and within-3 pass rates, mean attempts, failures by contract rule;
+  injected-leakage variants (target-derived column with an innocent name) → catch rate.
+- **9.4 Ablation: LLM features vs fallback recipe.** Same seeded folds, same arena; per dataset:
+  score delta and fold-level wins; summary win/tie/loss and mean delta. Rewrite the README
+  Evaluation section and the CV bullet with the new numbers, including the disappointing ones.
+
+**DoD:** CLI, web and eval runs appear as traces with the run ID; `runs/eval_*_v2` JSONs
+reproduce the README tables; the README can answer "does the LLM help?" with a number.
+
+**Later (not scoped yet):** 9.5 sandbox runs as a separate user (blocker for public hosting:
+sandboxed code can read the server's key from `/proc/1/environ`) · 9.6 public-mode guardrails
+(daily budget cap, per-IP rate limit, baked-in example runs, per-visitor run history via an
+anonymous browser ID) · 9.7 deploy to Hugging Face Spaces (Docker; the disk is wiped on
+restart, so durable run history needs paid storage or an external store) · optional LangGraph
+checkpointer to resume runs interrupted by a restart (resumes a run; does not identify users).
+
 ---
 
 ## 7. Evaluation

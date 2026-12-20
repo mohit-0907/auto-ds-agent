@@ -9,6 +9,7 @@ dependencies = [
     "joblib>=1.6.0",
     "langchain-openai>=1.6.7",
     "langgraph>=1.2.14",
+    "langsmith>=0.14.4",
     "lightgbm>=4.7.0",
     "pandas>=2.2",
     "pyarrow>=16.0",
@@ -29,6 +30,7 @@ dependencies = [
 #   Phase 6  uv add typer  (done)
 #   Phase 7  uv add fastapi uvicorn python-multipart  (done; was Streamlit until 2026-10-17)
 #   Phase 8  uv add --dev pytest-cov  (done)
+#   Phase 9  uv add langsmith  (done; already pulled in by langchain-core, now pinned)
 
 [dependency-groups]
 dev = [

@@ -285,6 +285,10 @@ class AgentState(TypedDict):
     # when the run starts; every node that writes files writes inside it, so
     # later nodes find earlier outputs through state, not by guessing paths.
     run_dir: str
+    # The LangSmith trace this run is sent to (a UUID chosen before the run starts),
+    # or None when tracing is off. finalize records it in run.json, so a run folder
+    # can link to its trace; no node reads it to make a decision.
+    trace_id: str | None
 
     # Stage outputs
     data_profile: DataProfile | None

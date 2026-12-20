@@ -201,6 +201,33 @@ two stages: Node builds the frontend, and only the built files are copied into a
 Python image, which runs as an ordinary user that can write to `runs/` and nowhere else.
 CI builds it and checks that it starts on every push.
 
+## Monitoring
+
+Runs can be traced in [LangSmith](https://smith.langchain.com). Tracing is off by default;
+to turn it on, add to `.env` (Docker: the same file via `--env-file`):
+
+```
+LANGSMITH_TRACING=true
+LANGSMITH_API_KEY=lsv2_...
+```
+
+Each run is then one trace: a span per graph node (profiler, router, every feature attempt
+and its sandbox run, the arena, the reporter) with its duration, and inside the LLM nodes
+the prompt, the structured answer and the token counts. Runs are tagged `cli`, `api` or
+`eval` and carry the run folder and dataset name as metadata. `run.json` records the trace
+ID, and the web app's Results tab links to the trace. `autods serve` says on startup
+whether tracing is on, and warns when it is on without a key (LangSmith would otherwise
+drop the traces quietly).
+
+- **What is sent:** everything a node reads and writes, including the dataset profile
+  (column names, statistics, a few sample values) and the generated feature code. Turn
+  tracing off for data you don't want to leave your machine.
+- **Projects:** normal runs go to `auto-ds-agent` (or `LANGSMITH_PROJECT`), the live eval
+  scripts to `<project>-eval`, so experiments don't mix with real use.
+- **Never traced:** the unit tests, whatever `.env` says (a process-wide switch in
+  `tests/conftest.py`). The sandbox never sees the LangSmith key: its environment is an
+  allowlist.
+
 ## Development
 
 ```bash

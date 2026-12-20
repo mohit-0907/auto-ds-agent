@@ -219,6 +219,22 @@ ARENA_LEARNING_RATE = 0.05
 SELECTION_MIN_FOLD_WIN_RATE = 0.8
 MODEL_FIT_TIMEOUT_S = 300
 
+# --- Monitoring (LangSmith) ------------------------------------------------
+# Tracing is switched on by the environment only: LANGSMITH_TRACING=true plus
+# LANGSMITH_API_KEY (see .env.example). Off by default, and always off in tests
+# (tests/conftest.py). Nothing here turns it on.
+
+# The LangSmith project when LANGSMITH_PROJECT is not set; LangSmith's own default
+# would be "default". Set before langsmith reads (and caches) the variable.
+os.environ.setdefault("LANGSMITH_PROJECT", "auto-ds-agent")
+# Eval scripts trace into "<project>-eval", so experiments don't mix with real runs.
+TRACING_EVAL_PROJECT_SUFFIX = "-eval"
+# Building a trace link needs one LangSmith lookup per project (tenant and project
+# IDs), cached. A slow or failed lookup must not stall the run page: short timeout,
+# and after a failure the link is simply missing until the next try.
+TRACING_LOOKUP_TIMEOUT_S = 3
+TRACING_LOOKUP_RETRY_S = 60
+
 # --- Logging ---------------------------------------------------------------
 
 DEBUG_LLM = os.getenv("AUTODS_DEBUG_LLM", "0") == "1"

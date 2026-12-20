@@ -13,6 +13,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel
 
+from autods import tracing
 from autods.config import (
     EVENT_DETAIL_MAX_CHARS,
     EVENT_DETAIL_PROFILE_COLUMNS,
@@ -249,14 +250,16 @@ class GraphRun:
         run.final["best_model_id"]  # complete state once events() is exhausted
     """
 
-    def __init__(self, state: AgentState) -> None:
+    def __init__(self, state: AgentState, entry: tracing.Entry | None = None) -> None:
         self.final: AgentState = state
+        self.entry = entry  # tags the LangSmith trace: cli / api / eval
 
     def events(self) -> Iterator[StageEvent]:
         """Run the graph, yielding one event per finished node; sets self.final as it goes."""
         attempt, index = 0, 0
+        config = {"recursion_limit": RECURSION_LIMIT, **tracing.run_config(self.final, self.entry)}
         for mode, chunk in build_graph().stream(
-            self.final, {"recursion_limit": RECURSION_LIMIT}, stream_mode=["updates", "values"]
+            self.final, config, stream_mode=["updates", "values"]
         ):
             if mode == "values":
                 self.final = chunk

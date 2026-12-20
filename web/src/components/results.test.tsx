@@ -70,6 +70,7 @@ function summary(overrides: Partial<RunSummary> = {}): RunSummary {
       { name: 'best_pipeline.joblib', size_bytes: 421_888 },
       { name: 'fe_code.py', size_bytes: 2048 },
     ],
+    trace_url: null,
     ...overrides,
   }
 }
@@ -151,7 +152,7 @@ describe('ResultsTab without a model', () => {
 
 describe('ArtifactsCard', () => {
   it('links each file to its download URL with its size, and shows the cost', () => {
-    render(<ArtifactsCard runId="run-1" files={summary().downloads} costUsd={0.0231} fallback={false} />)
+    render(<ArtifactsCard runId="run-1" files={summary().downloads} costUsd={0.0231} fallback={false} traceUrl={null} />)
 
     const links = screen.getAllByRole('link')
     expect(links.map((a) => a.getAttribute('href'))).toEqual([
@@ -162,6 +163,17 @@ describe('ArtifactsCard', () => {
     expect(links[0]).toHaveTextContent('412 KB')
     expect(links[1]).toHaveTextContent('Generated feature code')
     expect(screen.getByText('$0.0231')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /View trace/ })).toBeNull() // untraced run
+  })
+
+  it('links a traced run to its LangSmith trace in a new tab', () => {
+    const url = 'https://smith.langchain.com/o/t/projects/p/p1/r/abc?poll=true'
+    render(<ArtifactsCard runId="run-1" files={[]} costUsd={0.02} fallback={false} traceUrl={url} />)
+
+    const link = screen.getByRole('link', { name: 'View trace in LangSmith' })
+    expect(link).toHaveAttribute('href', url)
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
   })
 })
 

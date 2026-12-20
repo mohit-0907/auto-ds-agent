@@ -28,6 +28,7 @@ from typing import Any
 import pandas as pd
 import pytest
 
+from autods import tracing
 from autods.config import MAX_FE_ATTEMPTS, PROJECT_ROOT, RUNS_DIR
 from autods.graph import RECURSION_LIMIT, build_graph, initial_state, new_run_dir
 from autods.nodes.fe_codegen import fe_codegen_node
@@ -57,7 +58,9 @@ def _run(dataset: Path, target: str | None = "Survived") -> AgentState:
     state = initial_state(
         dataset, "Predict which passengers survived.", target, new_run_dir(dataset)
     )
-    return build_graph().invoke(state, {"recursion_limit": RECURSION_LIMIT})
+    config = {"recursion_limit": RECURSION_LIMIT, **tracing.run_config(state, "eval")}
+    with tracing.eval_project():
+        return build_graph().invoke(state, config)
 
 
 def _summary(final: AgentState) -> dict[str, Any]:

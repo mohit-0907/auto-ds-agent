@@ -21,7 +21,7 @@ from typing import Annotated
 import structlog
 import typer
 
-from autods import llm
+from autods import llm, tracing
 from autods.config import RUNS_DIR, WEB_DIST_DIR
 from autods.graph import initial_state, new_run_dir
 from autods.progress import GraphRun
@@ -72,10 +72,15 @@ def run(
     if missing:  # before the run folder exists: a run that can only fail leaves nothing
         typer.echo(llm.missing_key_message(missing), err=True)
         raise typer.Exit(code=EXIT_USAGE)
+    if tracing.problem():
+        typer.echo(f"Warning: {tracing.problem()}", err=True)
+    elif verbose:
+        typer.echo(tracing.status_line())
     run_dir = new_run_dir(dataset, runs_dir)
     typer.echo(f"Run folder: {run_dir}\n")
 
-    graph_run = GraphRun(initial_state(dataset, description, target, run_dir))
+    state = initial_state(dataset, description, target, run_dir, tracing.new_trace_id())
+    graph_run = GraphRun(state, entry="cli")
     for event in graph_run.events():
         mark = typer.style("✓", fg="green") if event.ok else typer.style("✗", fg="red")
         typer.echo(f"{mark} {event.node:<13} {event.text}")
@@ -114,6 +119,10 @@ def serve(
     missing = llm.missing_api_keys()
     if missing:  # the pages still work (past runs, downloads); new runs are refused
         typer.echo(f"Warning: {llm.missing_key_message(missing)}", err=True)
+    if tracing.problem():
+        typer.echo(f"Warning: {tracing.problem()}", err=True)
+    else:
+        typer.echo(tracing.status_line())
     uvicorn.run(
         create_app(runs_dir), host=host, port=port, log_level="info" if verbose else "warning"
     )

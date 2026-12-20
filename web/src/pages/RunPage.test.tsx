@@ -34,6 +34,7 @@ function summary(overrides: Partial<RunSummary> = {}): RunSummary {
     selection: null,
     fe_code: null,
     outcome: null,
+    trace_url: null,
     ...overrides,
   }
 }

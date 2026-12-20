@@ -217,8 +217,10 @@ def test_ok_is_serialized(small: pd.DataFrame, tmp_path: Path) -> None:
 def test_child_environment_has_no_api_keys(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OPENAI_API_KEY", "sk-secret")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-secret")
+    monkeypatch.setenv("LANGSMITH_API_KEY", "lsv2-secret")
     env = _child_env()
 
     assert "OPENAI_API_KEY" not in env
     assert "ANTHROPIC_API_KEY" not in env
+    assert "LANGSMITH_API_KEY" not in env
     assert env["PYTHONHASHSEED"] == "0"
