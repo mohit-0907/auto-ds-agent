@@ -74,7 +74,9 @@ def validate_decision(
             f"router chose target {decision.target_column!r}, "
             f"but the user specified {target_column!r}"
         )
-    names = {column.name for column in profile.columns}
+    # A column listed by name only is a real column the router was told about; a name
+    # in neither list is invented, and rejecting it is what this check is for.
+    names = {column.name for column in profile.columns} | set(profile.columns_without_detail)
     if decision.target_column not in names:
         raise ValueError(f"router chose target {decision.target_column!r}, not in the profile")
     if decision.target_column in profile.constant_columns:

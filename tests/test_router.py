@@ -168,6 +168,42 @@ def test_invalid_decisions_are_rejected_but_billed(
     assert update["token_cost_usd"] == pytest.approx(CALL_COST)
 
 
+@pytest.fixture(scope="module")
+def ames() -> DataProfile:
+    df = pd.read_csv(PROJECT_ROOT / "datasets" / "ames_train.csv")
+    return fit_to_budget(profile_dataset(df, None))
+
+
+def test_a_column_listed_by_name_only_is_a_valid_target(
+    monkeypatch: pytest.MonkeyPatch, ames: DataProfile
+) -> None:
+    # The wide-table blind spot: GarageCars has no detail in Ames' truncated profile.
+    assert "GarageCars" not in [c.name for c in ames.columns]
+    assert "GarageCars" in ames.columns_without_detail
+    decision = _decision(task_type="multiclass_classification", target_column="GarageCars")
+
+    update, _ = _run(monkeypatch, make_state(data_profile=ames), _ok(decision))
+
+    assert update["task_decision"] == decision
+    assert "warnings" not in update
+
+
+def test_a_name_in_neither_list_is_still_rejected(
+    monkeypatch: pytest.MonkeyPatch, ames: DataProfile
+) -> None:
+    decision = _decision(task_type="regression", target_column="GaragePrice")  # invented
+    update, _ = _run(monkeypatch, make_state(data_profile=ames), _ok(decision))
+
+    assert update["task_decision"] is None
+    assert "not in the profile" in update["warnings"][0]
+
+
+def test_router_prompt_shows_every_column_name_on_a_wide_table(ames: DataProfile) -> None:
+    _, (_, user) = build_router_messages(ames, "predict garage size", None)
+    for name in pd.read_csv(PROJECT_ROOT / "datasets" / "ames_train.csv", nrows=0).columns:
+        assert f'"{name}"' in user
+
+
 def test_constant_column_is_rejected_as_target(monkeypatch: pytest.MonkeyPatch) -> None:
     df = pd.DataFrame({"x": range(60), "always_one": [1] * 60})
     profile = profile_dataset(df, None)

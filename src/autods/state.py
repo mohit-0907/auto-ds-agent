@@ -54,7 +54,9 @@ class DataProfile(BaseModel):
 
     Serialized into the router prompt, so it must stay under the Phase 1 token
     budget. When it does not fit, the profiler drops per-column detail and sets
-    ``columns_truncated`` so the router knows it is seeing a partial view.
+    ``columns_truncated`` so the router knows it is seeing a partial view. The
+    dropped columns stay listed by name in ``columns_without_detail``: a column
+    the router cannot see is a column it cannot choose as the target.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -71,6 +73,11 @@ class DataProfile(BaseModel):
     columns_truncated: bool = Field(
         default=False,
         description="True if per-column detail was dropped to fit the prompt token budget.",
+    )
+    columns_without_detail: list[str] = Field(
+        default_factory=list,
+        description="Names of the columns whose detail was dropped, in dataset order. "
+        "Set when columns_truncated; together with columns, every column in the dataset.",
     )
     constant_columns: list[str] = Field(
         default_factory=list,

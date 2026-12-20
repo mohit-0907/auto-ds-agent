@@ -13,7 +13,10 @@ v1 (Phase 2) was the 10 "explicit" cases: clear descriptions that name the goal.
 v2 adds categories where routing is genuinely hard -- vague wording, a target the
 description never names, unhelpful column names, two plausible targets, requests
 that must be refused, and requests that sound out of scope but are not. v1's
-result stays reproducible as the "explicit" subset.
+result stays reproducible as the "explicit" subset. The "wide_table" cases test the
+system rather than the model: their target is one of the columns a truncated profile
+gives no detail for. Before the fix (runs/eval_router_v2_20261220_171118.json) such a
+column was invisible and could not be chosen; now it is listed by name only.
 
 Scoring:
 - A case lists every defensible answer (expected_task_types, expected_targets),
@@ -24,6 +27,8 @@ Scoring:
 - Calibration: accuracy per confidence band, and ECE (the confidence-weighted gap).
 - Sanity check: how often it changed the LLM's decision, and whether that fixed
   or broke it.
+- Failure kind of every wrong run: a hidden target the model named but the
+  system rejected, another rejected column, a refusal, a wrong task type or target.
 
 Datasets are the CSVs in datasets/ (seaborn-data, Titanic, Ames). Variants
 (renamed columns, synthetic fraud/churn tables) are derived at run time into a
@@ -35,6 +40,7 @@ from __future__ import annotations
 import contextvars
 import json
 import os
+import re
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
@@ -486,6 +492,46 @@ CASES = [
         "number",
         "a count 1-7: regression and multiclass both defensible",
     ),
+    # --- wide table: the target has no detail in the truncated profile, only its name ----
+    # Mostly a test of the system: can a column the budget dropped still be chosen, and
+    # does a 300-column table's target get found from its name alone?
+    _case(
+        "ames_garage_cars",
+        "wide_table",
+        "ames_train.csv",
+        "Predict how many cars each house's garage can hold.",
+        [REG, MULTI],
+        "GarageCars",
+        "count 0-4; column 62 of 81, name only, no detail",
+    ),
+    _case(
+        "ames_sale_condition",
+        "wide_table",
+        "ames_train.csv",
+        "Predict the kind of sale: normal, foreclosure, family sale, or a new home sold "
+        "before it was finished.",
+        MULTI,
+        "SaleCondition",
+        "6 classes; column 80 of 81, name only, no detail",
+    ),
+    _case(
+        "ames_central_air",
+        "wide_table",
+        "ames_train.csv",
+        "Predict whether a house has central air conditioning.",
+        BIN,
+        "CentralAir",
+        "Y/N; column 42 of 81, name only, no detail",
+    ),
+    _case(
+        "plant_yield",
+        "wide_table",
+        "derived_wide_plant.csv",
+        "Predict the yield of each production batch.",
+        REG,
+        "yield_pct",
+        "300 columns; target is column 151, no hint in its name",
+    ),
 ]
 
 
@@ -578,6 +624,17 @@ def derive(out: Path) -> None:
     )
     churn["churned"] = np.where(leave > np.quantile(leave, 0.75), "yes", "no")
     churn.to_csv(out / "derived_churn.csv", index=False)
+
+    # 300 process readings, the target in the middle: not a name hint, not the last
+    # column, not low-cardinality -- so not a target candidate, so no detail in the profile.
+    n, n_readings = 500, 299
+    plant = pd.DataFrame(
+        rng.normal(0, 1, (n, n_readings)).round(3),
+        columns=[f"p{i:03d}" for i in range(1, n_readings + 1)],
+    )
+    yield_pct = 80 + 3 * plant["p012"] - 2 * plant["p047"] + 1.5 * plant["p203"]
+    plant.insert(150, "yield_pct", (yield_pct + rng.normal(0, 1, n)).clip(0, 100).round(2))
+    plant.to_csv(out / "derived_wide_plant.csv", index=False)
 
 
 def case_path(case: EvalCase, derived_dir: Path) -> Path:
@@ -692,6 +749,7 @@ def summarize(cases: list[EvalCase], runs: list[dict[str, Any]]) -> dict[str, An
         "scope": scope_scores(runs),
         "calibration": calibration(runs),
         "sanity_check": sanity_effect(runs),
+        "failures": dict(Counter(r["failure"] for r in runs if r["failure"])),
         "by_category": {
             cat: {
                 "cases_passed": sum(c["passed"] for c in case_rows if c["category"] == cat),
@@ -712,11 +770,46 @@ def summarize(cases: list[EvalCase], runs: list[dict[str, Any]]) -> dict[str, An
 # --- Live run -------------------------------------------------------------------------
 
 
+_REJECTED = re.compile(r"router chose target '([^']*)', not in the profile")
+
+
+def rejected_target(warnings: list[str]) -> str | None:
+    """The column the router named when validate_decision rejected it as not in the profile.
+
+    A rejected decision is dropped (task_decision=None), so its warning is the only record
+    of what the model asked for. Our own message, not model output; its format is pinned
+    by a test that raises the real error.
+    """
+    for warning in warnings:
+        match = _REJECTED.search(warning)
+        if match:
+            return match.group(1)
+    return None
+
+
+def failure_kind(case: EvalCase, key: tuple[str, str] | None, rejected: str | None) -> str | None:
+    """Why a run is wrong, or None when it is right. Tells a blind spot from a bad answer."""
+    if is_correct(case, key):
+        return None
+    if rejected is not None:
+        # The model asked for a column it was never shown: the right one means it inferred
+        # the name (from the description or prior knowledge); the system then refused it.
+        return "hidden_target_rejected" if rejected in case.expected_targets else "target_rejected"
+    if key is None:
+        return "router_failed"
+    if key[0] == UNSUPPORTED:
+        return "refused"
+    if key[0] not in case.expected_task_types:
+        return "wrong_task_type"
+    return "wrong_target"
+
+
 def run_record(case: EvalCase, routed: dict, checked: dict) -> dict[str, Any]:
     """One run's scored record, from the router's and the sanity check's updates."""
     raw = routed["task_decision"]
     final = checked.get("task_decision", raw)
     key = decision_key(final)
+    rejected = rejected_target(routed.get("warnings", []))
     return {
         "case": case.name,
         "category": case.category,
@@ -728,6 +821,8 @@ def run_record(case: EvalCase, routed: dict, checked: dict) -> dict[str, Any]:
         "target_ok": key is not None and key[1] in case.expected_targets,
         "should_refuse": case.expected_task_types == [UNSUPPORTED],
         "refused": refused(key),
+        "rejected_target": rejected,
+        "failure": failure_kind(case, key, rejected),
         "confidence": final.confidence if final else None,
         "cost_usd": routed.get("token_cost_usd", 0.0),
         "warnings": routed.get("warnings", []) + checked.get("warnings", []),
@@ -773,6 +868,7 @@ def _print_model(model: str, summary: dict[str, Any]) -> None:
         f"Sanity check: changed {sanity['changed']}, "
         f"fixed {sanity['fixed']}, broke {sanity['broke']}"
     )
+    print(f"Failures by kind: {summary['failures'] or 'none'}")
     print(f"Cost ${summary['total_cost_usd']:.3f} · ${summary['mean_cost_per_call_usd']:.5f}/call")
 
 

@@ -10,6 +10,8 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from autods.nodes.profiler import fit_to_budget, profile_dataset
+from autods.nodes.router import validate_decision
 from autods.state import TaskDecision
 from tests.eval_router import (
     CASES,
@@ -18,7 +20,9 @@ from tests.eval_router import (
     calibration,
     case_path,
     derive,
+    failure_kind,
     is_correct,
+    rejected_target,
     run_record,
     sanity_effect,
     scope_scores,
@@ -55,6 +59,29 @@ def test_every_expected_target_is_a_real_column(case: EvalCase, derived: Path) -
     else:
         assert case.expected_targets, "an in-scope case must name its target"
         assert set(case.expected_targets) <= columns
+
+
+WIDE = [c for c in CASES if c.category == "wide_table"]
+
+
+@pytest.mark.parametrize("case", WIDE, ids=lambda c: c.name)
+def test_wide_table_targets_are_named_but_have_no_detail(case: EvalCase, derived: Path) -> None:
+    # The category's premise: the router gets only the target's name -- no statistics,
+    # no candidate hint. If a profiler change starts showing these columns in detail,
+    # this fails on purpose: the category then measures something else.
+    profile = fit_to_budget(profile_dataset(pd.read_csv(case_path(case, derived)), None))
+    shown = {c.name for c in profile.columns}
+
+    assert profile.columns_truncated
+    assert not set(case.expected_targets) & shown
+    assert not set(case.expected_targets) & set(profile.target_candidates)
+    assert set(case.expected_targets) <= set(profile.columns_without_detail)
+
+
+def test_plant_table_hides_its_target_mid_file(derived: Path) -> None:
+    columns = list(pd.read_csv(derived / "derived_wide_plant.csv", nrows=0).columns)
+    assert len(columns) == 300
+    assert columns.index("yield_pct") == 150  # column 151: neither first nor last
 
 
 def test_derived_data_is_the_same_every_run(derived: Path, tmp_path: Path) -> None:
@@ -178,6 +205,37 @@ def test_run_record_scores_a_run_and_treats_no_decision_as_a_refusal() -> None:
     assert not fixed["raw_correct"] and fixed["correct"] and fixed["confidence"] == 0.5
 
 
+def _real_rejection_warning(target: str) -> str:
+    """The warning router_node writes when validate_decision refuses a hidden target."""
+    profile = profile_dataset(pd.DataFrame({"a": [1, 2, 3], "b": [4, 5, 6]}), None)
+    with pytest.raises(ValueError) as exc:
+        validate_decision(_decision("regression", target), profile, None)
+    return f"Routing failed: {exc.value}"
+
+
+def test_rejected_target_reads_the_routers_real_message() -> None:
+    # Built from the real error, so a reworded message breaks this test, not the eval.
+    assert rejected_target(["other", _real_rejection_warning("GarageCars")]) == "GarageCars"
+    assert rejected_target(["Routing failed: API timeout"]) is None
+    assert rejected_target([]) is None
+
+
+def test_a_hidden_target_the_model_named_is_told_apart_from_other_failures() -> None:
+    routed = {"task_decision": None, "warnings": [_real_rejection_warning("number")]}
+    record = run_record(COUNT, routed, {})
+    assert record["rejected_target"] == "number"
+    assert record["failure"] == "hidden_target_rejected"
+    assert record["refused"]  # the graph still ends early, as with any missing decision
+
+    assert failure_kind(COUNT, None, "year") == "target_rejected"
+    assert failure_kind(COUNT, None, None) == "router_failed"
+    assert failure_kind(COUNT, (UNSUPPORTED, ""), None) == "refused"
+    assert failure_kind(COUNT, ("binary_classification", "number"), None) == "wrong_task_type"
+    assert failure_kind(COUNT, ("regression", "year"), None) == "wrong_target"
+    assert failure_kind(COUNT, ("regression", "number"), None) is None
+    assert failure_kind(REFUSE, ("regression", "passengers"), None) == "wrong_task_type"
+
+
 def test_summary_votes_per_case_and_groups_by_category() -> None:
     ok = {"task_decision": _decision("regression", "number")}
     wrong = {"task_decision": _decision("regression", "year")}
@@ -196,3 +254,4 @@ def test_summary_votes_per_case_and_groups_by_category() -> None:
         "run_accuracy": pytest.approx(2 / 3),
     }
     assert summary["scope"]["recall"] == 1.0
+    assert summary["failures"] == {"wrong_target": 1}

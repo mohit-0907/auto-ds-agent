@@ -414,6 +414,23 @@ def test_truncated_profile_keeps_whole_dataset_facts() -> None:
     assert fitted.constant_columns == profile.constant_columns
 
 
+def test_small_profile_lists_no_columns_without_detail() -> None:
+    assert fit_to_budget(profile_dataset(_wide_frame(5), None)).columns_without_detail == []
+
+
+def test_truncated_profile_names_every_column_it_drops() -> None:
+    df = _wide_frame(200)
+    fitted = fit_to_budget(profile_dataset(df, None))
+    detailed = [c.name for c in fitted.columns]
+
+    # Together the two lists are the dataset: no column vanishes, none appears twice.
+    assert not set(detailed) & set(fitted.columns_without_detail)
+    assert sorted(detailed + fitted.columns_without_detail) == sorted(df.columns)
+    assert fitted.columns_without_detail == [c for c in df.columns if c not in detailed]
+    # The names are inside the measured JSON, so they count against the budget.
+    assert estimate_tokens(fitted.model_dump_json()) <= PROFILE_TOKEN_BUDGET
+
+
 def test_deep_target_candidate_survives_truncation() -> None:
     df = _wide_frame(200)
     df.insert(150, "target", [0, 1] * 25)

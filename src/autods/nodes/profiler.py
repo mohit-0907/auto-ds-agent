@@ -292,7 +292,8 @@ def fit_to_budget(profile: DataProfile, max_tokens: int = PROFILE_TOKEN_BUDGET) 
     router must choose among them, then the rest in original column order.
     Detail is dropped from the least relevant end until the profile fits. The
     dataset-level fields (n_cols, constant_columns, target_candidates) are left
-    untouched, so they still describe the whole dataset.
+    untouched, so they still describe the whole dataset, and every dropped
+    column stays listed by name in columns_without_detail.
 
     Target candidates are never dropped. If they alone exceed max_tokens, the
     candidates-only profile is returned over budget -- a profile the router
@@ -330,6 +331,11 @@ def fit_to_budget(profile: DataProfile, max_tokens: int = PROFILE_TOKEN_BUDGET) 
                 # than relevance order and is what the router sees untruncated.
                 "columns": [c for c in profile.columns if c.name in kept_names],
                 "columns_truncated": True,
+                # Names cost ~1/30 of a column's detail, and they count against the
+                # budget here like everything else in the JSON.
+                "columns_without_detail": [
+                    c.name for c in profile.columns if c.name not in kept_names
+                ],
                 "dtype_summary": dtype_summary,
             }
         )

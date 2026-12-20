@@ -21,6 +21,7 @@ from autods.config import (
     SANITY_FLAGGED_CONFIDENCE,
     SANITY_MAX_CLASSES,
 )
+from autods.nodes.profiler import load_dataset, profile_column
 from autods.sandbox.contract import strip_number_decorations
 from autods.state import AgentState, ColumnProfile, TaskDecision
 
@@ -145,14 +146,32 @@ def check_task_type(
     return decision, notes
 
 
+def _profile_target_from_file(path: str, column: str) -> ColumnProfile | None:
+    """Profile one column the budgeted profile listed by name only.
+
+    The router may pick a column the prompt budget left without detail; its
+    statistics are then computed here, from the file, with the same loader and
+    profile_column the profiler uses -- so the check sees what it would have
+    seen had the column been shown. None if the file can no longer be read.
+    """
+    try:
+        df = load_dataset(path)
+        return profile_column(df[column], len(df))
+    except (OSError, ValueError, KeyError) as exc:
+        log.warning("sanity_check.target_unreadable", column=column, error=str(exc))
+        return None
+
+
 def sanity_check_node(state: AgentState) -> dict[str, Any]:
     """Graph node: verify the router's decision against the profile.
 
     Pass-through when there is nothing to check: no decision (the router
-    already warned) or an 'unsupported' one (no task type to verify).
+    already warned) or an 'unsupported' one (no task type to verify). A target
+    listed in data_profile.columns_without_detail is profiled from the file.
 
     Args:
-        state: Current graph state. Reads task_decision and data_profile.
+        state: Current graph state. Reads task_decision, data_profile and,
+            for a target without detail, dataset_path.
 
     Returns:
         A partial state update: the corrected task_decision and notes in
@@ -164,11 +183,15 @@ def sanity_check_node(state: AgentState) -> dict[str, Any]:
         return {}
 
     target = next((c for c in profile.columns if c.name == decision.target_column), None)
+    if target is None and decision.target_column in profile.columns_without_detail:
+        target = _profile_target_from_file(state["dataset_path"], decision.target_column)
     if target is None:
-        # The router validates the target against the profile, so this is a
-        # broken upstream contract. Degrade rather than crash (invariant 6).
+        # Either the router let through a column that does not exist (a broken
+        # upstream contract) or the file could not be re-read. Degrade (invariant 6).
         return {
-            "warnings": [f"Sanity check skipped: target {decision.target_column!r} not in profile."]
+            "warnings": [
+                f"Sanity check skipped: no statistics for target {decision.target_column!r}."
+            ]
         }
 
     checked, notes = check_task_type(decision, target)
