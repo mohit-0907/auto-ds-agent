@@ -1,0 +1,269 @@
+{
+  "inputs": {
+    "dataset_path": "penguins.csv",
+    "user_description": "Classify the penguin species",
+    "target_column": null
+  },
+  "config": {
+    "router_model": "openai:gpt-6-luna",
+    "fe_codegen_model": "openai:gpt-6.1-sol",
+    "reporter_model": "openai:gpt-6.1-sol",
+    "max_fe_attempts": 3,
+    "cv_folds": 5,
+    "random_state": 42,
+    "selection_min_fold_win_rate": 0.8
+  },
+  "profile": {
+    "n_rows": 344,
+    "n_cols": 7,
+    "columns_truncated": false
+  },
+  "task_decision": {
+    "task_type": "multiclass_classification",
+    "target_column": "species",
+    "reasoning": "The request is to classify penguin species, and the profile contains a `species` column with three distinct values: Adelie, Chinstrap, and Gentoo. This supports multiclass classification.",
+    "confidence": 0.99,
+    "unsupported_reason": null
+  },
+  "feature_engineering": {
+    "attempts": [
+      {
+        "attempt": 1,
+        "explanation": "Keep the four physical measurements and impute their missing values with their respective medians. One-hot encode island and sex, including a missing category where needed, while leaving species exactly unchanged. Add bill length-to-depth and body mass-to-flipper length ratios to describe shape and relative size. Any additional columns are handled generically: identifiers and high-cardinality free text are dropped, dates become numeric parts, and other categorical columns are one-hot or frequency encoded within the 500-feature limit.",
+        "outcome": "passed validation",
+        "code_file": "fe/attempt_1/generated_fe.py"
+      }
+    ],
+    "final_source": "generated (attempt 1)"
+  },
+  "leaderboard": [
+    {
+      "model_id": "rf",
+      "model_name": "Random Forest",
+      "status": "success",
+      "metrics": {
+        "f1_macro": 0.9905557335525795,
+        "accuracy": 0.9912617220801364,
+        "precision_macro": 0.9912544802867383,
+        "recall_macro": 0.9903492063492063
+      },
+      "metrics_std": {
+        "f1_macro": 0.00794519875381331,
+        "accuracy": 0.007135198468431666,
+        "precision_macro": 0.008278250915126599,
+        "recall_macro": 0.008971498219210856
+      },
+      "primary_metric": "f1_macro",
+      "fold_scores": [
+        1.0,
+        1.0,
+        0.9828560296123126,
+        0.9877327980372477,
+        0.9821898401133374
+      ],
+      "training_time_s": 19.150352478027344,
+      "predict_time_s": 0.21487126350402833,
+      "error": null
+    },
+    {
+      "model_id": "lgbm",
+      "model_name": "LightGBM",
+      "status": "success",
+      "metrics": {
+        "f1_macro": 0.9904224956527845,
+        "accuracy": 0.9912617220801364,
+        "precision_macro": 0.9935483870967742,
+        "recall_macro": 0.9878095238095238
+      },
+      "metrics_std": {
+        "f1_macro": 0.008077683910221607,
+        "accuracy": 0.007135198468431666,
+        "precision_macro": 0.005267719876953066,
+        "recall_macro": 0.010663264763640653
+      },
+      "primary_metric": "f1_macro",
+      "fold_scores": [
+        1.0,
+        1.0,
+        0.9821898401133374,
+        0.9877327980372477,
+        0.9821898401133374
+      ],
+      "training_time_s": 3.4194281101226807,
+      "predict_time_s": 0.0550480842590332,
+      "error": null
+    },
+    {
+      "model_id": "hgb",
+      "model_name": "Hist Gradient Boosting",
+      "status": "success",
+      "metrics": {
+        "f1_macro": 0.9880796369382081,
+        "accuracy": 0.9883631713554987,
+        "precision_macro": 0.9886903777226358,
+        "recall_macro": 0.9881269841269841
+      },
+      "metrics_std": {
+        "f1_macro": 0.011215204979344758,
+        "accuracy": 0.010857104670982248,
+        "precision_macro": 0.012803875232463435,
+        "recall_macro": 0.010331077704706785
+      },
+      "primary_metric": "f1_macro",
+      "fold_scores": [
+        1.0,
+        1.0,
+        0.9704755465404552,
+        0.9877327980372477,
+        0.9821898401133374
+      ],
+      "training_time_s": 36.84122824668884,
+      "predict_time_s": 0.14060802459716798,
+      "error": null
+    },
+    {
+      "model_id": "logreg",
+      "model_name": "Logistic Regression",
+      "status": "success",
+      "metrics": {
+        "f1_macro": 0.9876596911124056,
+        "accuracy": 0.9884057971014493,
+        "precision_macro": 0.9911186931348223,
+        "recall_macro": 0.9848547008547008
+      },
+      "metrics_std": {
+        "f1_macro": 0.006801331372461966,
+        "accuracy": 0.005797101449275343,
+        "precision_macro": 0.004530158554129005,
+        "recall_macro": 0.009687709004152683
+      },
+      "primary_metric": "f1_macro",
+      "fold_scores": [
+        0.9813756613756613,
+        0.9813756613756613,
+        0.9878143347734575,
+        0.9877327980372477,
+        1.0
+      ],
+      "training_time_s": 0.1275794506072998,
+      "predict_time_s": 0.019373703002929687,
+      "error": null
+    },
+    {
+      "model_id": "xgb",
+      "model_name": "XGBoost",
+      "status": "success",
+      "metrics": {
+        "f1_macro": 0.9842611123380742,
+        "accuracy": 0.985464620630861,
+        "precision_macro": 0.9888292666115248,
+        "recall_macro": 0.9804590964590965
+      },
+      "metrics_std": {
+        "f1_macro": 0.009752470734079801,
+        "accuracy": 0.009166418649060697,
+        "precision_macro": 0.007596627569092985,
+        "recall_macro": 0.011936076281790225
+      },
+      "primary_metric": "f1_macro",
+      "fold_scores": [
+        1.0,
+        0.9813756613756613,
+        0.9700072621641249,
+        0.9877327980372477,
+        0.9821898401133374
+      ],
+      "training_time_s": 18.2668559551239,
+      "predict_time_s": 0.10093951225280762,
+      "error": null
+    },
+    {
+      "model_id": "dummy",
+      "model_name": "Dummy (class priors)",
+      "status": "success",
+      "metrics": {
+        "f1_macro": 0.2042910740053597,
+        "accuracy": 0.4418584825234442,
+        "precision_macro": 0.14728616084114804,
+        "recall_macro": 0.3333333333333333
+      },
+      "metrics_std": {
+        "f1_macro": 0.0020805992315153644,
+        "accuracy": 0.006490320992557304,
+        "precision_macro": 0.00216344033085243,
+        "recall_macro": 0.0
+      },
+      "primary_metric": "f1_macro",
+      "fold_scores": [
+        0.20666666666666667,
+        0.20666666666666667,
+        0.20202020202020202,
+        0.20202020202020202,
+        0.20408163265306123
+      ],
+      "training_time_s": 0.028356075286865234,
+      "predict_time_s": 0.010976552963256836,
+      "error": null
+    }
+  ],
+  "best_model_id": "logreg",
+  "selection": {
+    "chosen_model_id": "logreg",
+    "top_model_id": "rf",
+    "n_folds": 5,
+    "min_fold_wins": 4,
+    "comparisons": [
+      {
+        "model_id": "rf",
+        "model_name": "Random Forest",
+        "better_mean": true,
+        "folds_won": 2,
+        "clearly": false,
+        "tested": true
+      },
+      {
+        "model_id": "lgbm",
+        "model_name": "LightGBM",
+        "better_mean": true,
+        "folds_won": 2,
+        "clearly": false,
+        "tested": false
+      },
+      {
+        "model_id": "hgb",
+        "model_name": "Hist Gradient Boosting",
+        "better_mean": true,
+        "folds_won": 2,
+        "clearly": false,
+        "tested": false
+      },
+      {
+        "model_id": "xgb",
+        "model_name": "XGBoost",
+        "better_mean": false,
+        "folds_won": 2,
+        "clearly": false,
+        "tested": false
+      }
+    ],
+    "baseline": {
+      "baseline_name": "Dummy (class priors)",
+      "baseline_score": 0.2042910740053597,
+      "kind": "difference",
+      "value": 0.7833686171070459
+    }
+  },
+  "warnings": [
+    "Chose Logistic Regression over Random Forest: Random Forest's better mean f1_macro (0.9906 vs 0.9877, higher is better) held on only 2 of 5 folds, so the simpler model wins the tie."
+  ],
+  "token_cost_usd": 0.022611,
+  "trace": null,
+  "artifacts": [
+    "events.jsonl",
+    "fe_code.py",
+    "leaderboard.csv",
+    "report.md",
+    "request.json"
+  ],
+  "finished_at": "2026-12-26T18:31:38"
+}

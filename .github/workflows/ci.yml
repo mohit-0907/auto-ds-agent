@@ -72,6 +72,12 @@ jobs:
           curl -fs http://127.0.0.1:8000/ | grep -q '<div id="root">'
           curl -fs http://127.0.0.1:8000/runs/some-run | grep -q '<div id="root">'
           curl -fs http://127.0.0.1:8000/api/samples | grep -q Titanic
+          curl -fs http://127.0.0.1:8000/api/runs | grep -q titanic  # the baked showcase runs
+          # The public demo's mode: runs readable, new runs refused with 403.
+          docker run --detach --name autods-ro -e AUTODS_READ_ONLY=1 -p 127.0.0.1:8001:8000 autods:ci
+          for i in $(seq 1 30); do curl -fs http://127.0.0.1:8001/api/health && break; sleep 1; done
+          curl -fs http://127.0.0.1:8001/api/info | grep -q '"read_only":true'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -F description=x -F sample=iris.csv http://127.0.0.1:8001/api/runs)" = 403
       - name: Container logs
         if: failure()
-        run: docker logs autods || true
+        run: docker logs autods || true; docker logs autods-ro || true

@@ -1,0 +1,6 @@
+{
+  "dataset": "mpg.csv",
+  "description": "Predict a car's fuel efficiency in miles per gallon",
+  "target_column": null,
+  "created_at": "2026-12-26T18:31:39"
+}

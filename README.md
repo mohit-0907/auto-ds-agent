@@ -302,12 +302,45 @@ docker run --rm -p 127.0.0.1:8000:8000 --env-file .env -v autods-runs:/app/runs 
   The container's log says `http://0.0.0.0:8000`: that is the address inside the
   container, not one to open.
 - **`-v autods-runs:/app/runs`** keeps the run history in a named volume, so it survives
-  the container being removed. Without it, every run is lost with the container.
+  the container being removed. Without it, every run is lost with the container. A new
+  volume starts with the four example runs from `showcase/runs/` (see below).
 
 The image (about 1.3 GB, mostly scikit-learn, XGBoost, LightGBM and pandas) is built in
 two stages: Node builds the frontend, and only the built files are copied into a slim
 Python image, which runs as an ordinary user that can write to `runs/` and nowhere else.
 CI builds it and checks that it starts on every push.
+
+## Public demo (read-only)
+
+The public demo runs this image with `AUTODS_READ_ONLY=1`, on a Hugging Face Docker Space.
+Visitors can open four finished runs and go through every tab: Results, Report, Steps and
+Feature code. Uploads are switched off: the page shows a notice instead of the form, and
+the API answers `POST /api/runs` with 403.
+
+Why read-only instead of live runs: a public server running the agent would need an API
+key, and code inside the sandbox can read the server's environment (see Known
+limitations). A Space runs as one non-root user, so the fix (a separate sandbox user) is
+not available there. Every visitor's run would also cost money. With no key on the
+server, there is nothing to steal and nothing to spend.
+
+- **The example runs** are in `showcase/runs/`, made by `scripts/bake_showcase.py` (real
+  LLM calls, ~$0.10). It runs the four runs through the web app's own `RunManager`, then
+  copies them without local paths, trace links or `best_pipeline.joblib`: a public page
+  should not hand out pickles. The Titanic run's first feature attempt is broken on
+  purpose, the same staged fault as the demo GIF, so the demo shows a real repair. The
+  Dockerfile copies these runs into every image.
+- **Deploying** (needs a Hugging Face account and a Docker Space):
+
+  ```bash
+  git clone https://huggingface.co/spaces/<user>/<space> ../autods-space
+  uv run python scripts/build_space.py ../autods-space
+  cd ../autods-space && git add -A && git commit -m "Update demo" && git push
+  ```
+
+  `build_space.py` copies only the git-tracked files the Dockerfile needs. It also writes
+  the Space's README, whose YAML header sets `sdk: docker` and `app_port: 8000`, and adds
+  `ENV AUTODS_READ_ONLY=1` to the Dockerfile, so read-only mode does not depend on a
+  setting in the Space. The Space then builds the image itself.
 
 ## Monitoring
 

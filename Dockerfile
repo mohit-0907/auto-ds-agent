@@ -56,11 +56,15 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 COPY datasets/ datasets/
 COPY --from=web /web/dist web/dist
 
+# Finished example runs (scripts/bake_showcase.py), so a new container has runs to show.
+# The public demo is this image with AUTODS_READ_ONLY=1: these runs and nothing else.
+COPY showcase/runs/ runs/
+
 # Run as an ordinary user. Everything above stays owned by root (read-only to the app);
 # runs/ is the only folder it may write to. A new named volume mounted there copies
-# this folder's ownership, so the volume is writable too.
+# this folder's contents and ownership, so the volume starts with the examples and is
+# writable too.
 RUN useradd --create-home --uid 1000 autods \
-    && mkdir runs \
     && chown autods runs
 USER autods
 

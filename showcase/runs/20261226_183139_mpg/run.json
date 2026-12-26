@@ -1,0 +1,257 @@
+{
+  "inputs": {
+    "dataset_path": "mpg.csv",
+    "user_description": "Predict a car's fuel efficiency in miles per gallon",
+    "target_column": null
+  },
+  "config": {
+    "router_model": "openai:gpt-6-luna",
+    "fe_codegen_model": "openai:gpt-6.1-sol",
+    "reporter_model": "openai:gpt-6.1-sol",
+    "max_fe_attempts": 3,
+    "cv_folds": 5,
+    "random_state": 42,
+    "selection_min_fold_win_rate": 0.8
+  },
+  "profile": {
+    "n_rows": 398,
+    "n_cols": 9,
+    "columns_truncated": false
+  },
+  "task_decision": {
+    "task_type": "regression",
+    "target_column": "mpg",
+    "reasoning": "The request is to predict fuel efficiency in miles per gallon, which corresponds to the `mpg` column. It is numeric (`float64`) with 129 distinct values and ranges from 9.0 to 46.6, supporting a continuous regression target.",
+    "confidence": 0.99,
+    "unsupported_reason": null
+  },
+  "feature_engineering": {
+    "attempts": [
+      {
+        "attempt": 1,
+        "explanation": "Drop the high-cardinality car name column and any additional identifier-like or free-text columns. Retain numeric measurements, cylinders, and model year, replacing missing or non-finite numeric values with medians; one-hot encode origin and other low-cardinality text columns. Handle additional date columns with calendar parts and moderate-cardinality categories with frequency encoding. Add horsepower-to-weight, displacement-per-cylinder, and inverse-weight features to represent engine loading and nonlinear fuel-efficiency relationships, while leaving mpg unchanged.",
+        "outcome": "passed validation",
+        "code_file": "fe/attempt_1/generated_fe.py"
+      }
+    ],
+    "final_source": "generated (attempt 1)"
+  },
+  "leaderboard": [
+    {
+      "model_id": "rf",
+      "model_name": "Random Forest",
+      "status": "success",
+      "metrics": {
+        "rmse": 2.774110722475232,
+        "mae": 1.9496783544303793,
+        "r2": 0.872157466924147
+      },
+      "metrics_std": {
+        "rmse": 0.44334064857467126,
+        "mae": 0.2016833692812165,
+        "r2": 0.02820469201641601
+      },
+      "primary_metric": "rmse",
+      "fold_scores": [
+        2.0721720773274495,
+        2.7242800988416094,
+        2.915115118748413,
+        3.45442955085211,
+        2.70455676660658
+      ],
+      "training_time_s": 21.917813539505005,
+      "predict_time_s": 0.19896526336669923,
+      "error": null
+    },
+    {
+      "model_id": "lgbm",
+      "model_name": "LightGBM",
+      "status": "success",
+      "metrics": {
+        "rmse": 2.792341234947264,
+        "mae": 1.9631956550820633,
+        "r2": 0.8709121518834081
+      },
+      "metrics_std": {
+        "rmse": 0.3945779573301608,
+        "mae": 0.17765683574916505,
+        "r2": 0.023770485605817702
+      },
+      "primary_metric": "rmse",
+      "fold_scores": [
+        2.2596248901887366,
+        2.773119472098046,
+        2.8859593122467673,
+        3.4576833636882234,
+        2.5853191365145456
+      ],
+      "training_time_s": 0.801532506942749,
+      "predict_time_s": 0.02561049461364746,
+      "error": null
+    },
+    {
+      "model_id": "hgb",
+      "model_name": "Hist Gradient Boosting",
+      "status": "success",
+      "metrics": {
+        "rmse": 2.8136962683745943,
+        "mae": 1.9795976949098613,
+        "r2": 0.868318749834127
+      },
+      "metrics_std": {
+        "rmse": 0.4217845656956118,
+        "mae": 0.20196064063570734,
+        "r2": 0.02943055401562978
+      },
+      "primary_metric": "rmse",
+      "fold_scores": [
+        2.3103666066953177,
+        2.563914443588152,
+        3.0860938327085137,
+        3.49225182622889,
+        2.6158546326520984
+      ],
+      "training_time_s": 9.592252731323242,
+      "predict_time_s": 0.08170199394226074,
+      "error": null
+    },
+    {
+      "model_id": "xgb",
+      "model_name": "XGBoost",
+      "status": "success",
+      "metrics": {
+        "rmse": 3.0209758240384894,
+        "mae": 2.0999499104596393,
+        "r2": 0.8481623182552058
+      },
+      "metrics_std": {
+        "rmse": 0.32536536129729154,
+        "mae": 0.14453319528218708,
+        "r2": 0.026240386247317712
+      },
+      "primary_metric": "rmse",
+      "fold_scores": [
+        2.57873679861212,
+        3.1315619151110923,
+        3.28267335141537,
+        3.409913961187234,
+        2.70199309386663
+      ],
+      "training_time_s": 11.529518127441406,
+      "predict_time_s": 0.029781246185302736,
+      "error": null
+    },
+    {
+      "model_id": "ridge",
+      "model_name": "Ridge Regression",
+      "status": "success",
+      "metrics": {
+        "rmse": 3.0580943937480614,
+        "mae": 2.2545101697898575,
+        "r2": 0.8451265807284336
+      },
+      "metrics_std": {
+        "rmse": 0.3623463937572639,
+        "mae": 0.18160680618620476,
+        "r2": 0.023878298196277428
+      },
+      "primary_metric": "rmse",
+      "fold_scores": [
+        2.532230652484723,
+        2.8877255536397284,
+        3.205945167684453,
+        3.631195965201527,
+        3.0333746297298756
+      ],
+      "training_time_s": 0.2738800048828125,
+      "predict_time_s": 0.008956670761108398,
+      "error": null
+    },
+    {
+      "model_id": "dummy",
+      "model_name": "Dummy (mean)",
+      "status": "success",
+      "metrics": {
+        "rmse": 7.8047432444614815,
+        "mae": 6.538470578186599,
+        "r2": -0.0070666430531316935
+      },
+      "metrics_std": {
+        "rmse": 0.46276830506817623,
+        "mae": 0.3726708682162391,
+        "r2": 0.006865226414581774
+      },
+      "primary_metric": "rmse",
+      "fold_scores": [
+        7.347332711991268,
+        7.817502562040109,
+        7.479682394220032,
+        8.668917771097043,
+        7.710280782958953
+      ],
+      "training_time_s": 0.1293168067932129,
+      "predict_time_s": 0.013081550598144531,
+      "error": null
+    }
+  ],
+  "best_model_id": "hgb",
+  "selection": {
+    "chosen_model_id": "hgb",
+    "top_model_id": "rf",
+    "n_folds": 5,
+    "min_fold_wins": 4,
+    "comparisons": [
+      {
+        "model_id": "rf",
+        "model_name": "Random Forest",
+        "better_mean": true,
+        "folds_won": 3,
+        "clearly": false,
+        "tested": true
+      },
+      {
+        "model_id": "lgbm",
+        "model_name": "LightGBM",
+        "better_mean": true,
+        "folds_won": 4,
+        "clearly": true,
+        "tested": false
+      },
+      {
+        "model_id": "xgb",
+        "model_name": "XGBoost",
+        "better_mean": false,
+        "folds_won": 4,
+        "clearly": true,
+        "tested": false
+      },
+      {
+        "model_id": "ridge",
+        "model_name": "Ridge Regression",
+        "better_mean": false,
+        "folds_won": 5,
+        "clearly": true,
+        "tested": false
+      }
+    ],
+    "baseline": {
+      "baseline_name": "Dummy (mean)",
+      "baseline_score": 7.8047432444614815,
+      "kind": "percent",
+      "value": 63.94889389383447
+    }
+  },
+  "warnings": [
+    "Chose Hist Gradient Boosting over Random Forest: Random Forest's better mean rmse (2.7741 vs 2.8137, lower is better) held on only 3 of 5 folds, so the simpler model wins the tie."
+  ],
+  "token_cost_usd": 0.027048,
+  "trace": null,
+  "artifacts": [
+    "events.jsonl",
+    "fe_code.py",
+    "leaderboard.csv",
+    "report.md",
+    "request.json"
+  ],
+  "finished_at": "2026-12-26T18:33:12"
+}

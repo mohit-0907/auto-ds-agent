@@ -1,0 +1,6 @@
+{
+  "dataset": "Titanic-Dataset.csv",
+  "description": "Predict which passengers survived",
+  "target_column": "Survived",
+  "created_at": "2026-12-26T18:26:58"
+}

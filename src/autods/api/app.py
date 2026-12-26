@@ -1,7 +1,9 @@
 """The FastAPI application: HTTP routes over RunManager. No agent logic here (invariant 9).
 
+    GET  /api/info            what this server allows (read-only demo or not)
     GET  /api/samples         sample datasets that can start a run without an upload
     POST /api/runs            upload a dataset (or name a sample) + description -> start a run
+                              (403 on a read-only server)
     GET  /api/runs            run history, newest first
     GET  /api/runs/{run_id}   one run: status, stage events, and results once finished
     GET  /api/runs/{run_id}/events   live stage events as Server-Sent Events
@@ -38,6 +40,8 @@ from autods.api.runs import (
 from autods.config import (
     DATASETS_DIR,
     MAX_DATASET_MB,
+    READ_ONLY,
+    READ_ONLY_MESSAGE,
     RUNS_DIR,
     SAMPLE_DATASETS,
     SSE_KEEPALIVE_S,
@@ -49,6 +53,13 @@ from autods.graph import new_run_dir
 
 _CHUNK = 1024 * 1024  # uploads are copied to disk 1 MB at a time, never held whole in memory
 _UNSAFE_CHARS = re.compile(r"[^A-Za-z0-9._-]+")
+
+
+class AppInfo(BaseModel):
+    """Reply to GET /api/info: what this server allows, so the page can adapt."""
+
+    read_only: bool
+    read_only_message: str | None  # shown instead of the upload form
 
 
 class RunCreated(BaseModel):
@@ -151,6 +162,7 @@ def create_app(
     runs_dir: Path = RUNS_DIR,
     datasets_dir: Path = DATASETS_DIR,
     web_dir: Path | None = WEB_DIST_DIR,
+    read_only: bool = READ_ONLY,
 ) -> FastAPI:
     """Build the app. A factory, so tests and `autods serve` can choose the folders.
 
@@ -158,6 +170,7 @@ def create_app(
         runs_dir: Where run folders are created and read.
         datasets_dir: Where the sample datasets live.
         web_dir: The built frontend (web/dist); None serves the API only.
+        read_only: Refuse new runs (the public demo); reading runs still works.
     """
     app = FastAPI(
         title="auto-ds-agent API",
@@ -170,6 +183,12 @@ def create_app(
     @app.get("/api/health")
     def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/api/info", response_model=AppInfo)
+    def info() -> AppInfo:
+        return AppInfo(
+            read_only=read_only, read_only_message=READ_ONLY_MESSAGE if read_only else None
+        )
 
     @app.get("/api/samples", response_model=list[SampleDataset])
     def list_samples() -> list[SampleDataset]:
@@ -186,6 +205,10 @@ def create_app(
         target: Annotated[str | None, Form(description="Target column; inferred if empty.")] = None,
     ) -> RunCreated:
         """Save the upload (or copy the sample) into a new run folder and start the agent."""
+        if read_only:
+            # 403: the server understood and will not do it. Before reading the upload's
+            # name or the key check, so a read-only server reveals nothing about either.
+            raise HTTPException(403, READ_ONLY_MESSAGE)
         missing = llm.missing_api_keys()
         if missing:
             # 503: the request is fine, the server is not set up to serve it. Checked

@@ -22,7 +22,7 @@ import structlog
 import typer
 
 from autods import llm, tracing
-from autods.config import RUNS_DIR, WEB_DIST_DIR
+from autods.config import READ_ONLY, RUNS_DIR, WEB_DIST_DIR
 from autods.graph import initial_state, new_run_dir
 from autods.progress import GraphRun
 
@@ -117,7 +117,9 @@ def serve(
             "run `cd web && npm install && npm run build`, then restart."
         )
     missing = llm.missing_api_keys()
-    if missing:  # the pages still work (past runs, downloads); new runs are refused
+    if READ_ONLY:  # no key needed: new runs are refused anyway
+        typer.echo("Read-only (AUTODS_READ_ONLY): past runs are shown, new runs are refused.")
+    elif missing:  # the pages still work (past runs, downloads); new runs are refused
         typer.echo(f"Warning: {llm.missing_key_message(missing)}", err=True)
     if tracing.problem():
         typer.echo(f"Warning: {tracing.problem()}", err=True)

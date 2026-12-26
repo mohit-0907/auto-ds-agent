@@ -1,7 +1,7 @@
 // The typed API client: every request the frontend makes goes through this file.
 // Components call these functions and never build URLs or parse responses themselves.
 
-import type { RunCreated, RunListItem, RunSummary, SampleDataset } from './types'
+import type { AppInfo, RunCreated, RunListItem, RunSummary, SampleDataset } from './types'
 
 // Mirrors SUPPORTED_EXTENSIONS and MAX_DATASET_MB in src/autods/config.py. The browser
 // checks these for an instant answer; the server checks them again and has the final word.
@@ -55,6 +55,11 @@ export function startRun(
 /** GET /api/runs/{id}: everything about one run. */
 export function getRun(runId: string): Promise<RunSummary> {
   return request<RunSummary>(`/api/runs/${encodeURIComponent(runId)}`)
+}
+
+/** GET /api/info: whether this server is the read-only demo. */
+export function getInfo(): Promise<AppInfo> {
+  return request<AppInfo>('/api/info')
 }
 
 /** GET /api/samples: datasets that can start a run without an upload. */

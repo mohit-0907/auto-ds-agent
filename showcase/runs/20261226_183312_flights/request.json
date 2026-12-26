@@ -1,0 +1,6 @@
+{
+  "dataset": "flights.csv",
+  "description": "Forecast the number of airline passengers for each month of next year.",
+  "target_column": null,
+  "created_at": "2026-12-26T18:33:12"
+}
