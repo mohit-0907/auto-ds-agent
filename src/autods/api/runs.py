@@ -26,6 +26,7 @@ from typing import Literal
 import structlog
 from pydantic import BaseModel, ValidationError
 
+from autods import tracing
 from autods.graph import initial_state
 from autods.nodes.artifacts import FE_CODE_FILE
 from autods.progress import GraphRun, StageEvent
@@ -107,6 +108,7 @@ class RunSummary(BaseModel):
     error: str | None
     files: list[str]
     downloads: list[DownloadFile]  # the files in `files` that GET .../files/{name} will serve
+    trace_url: str | None  # the run's LangSmith trace; None if untraced or unreachable
 
 
 @dataclass
@@ -191,7 +193,9 @@ class RunManager:
                 "created_at": datetime.now().isoformat(timespec="seconds"),
             }
             (run_dir / "request.json").write_text(json.dumps(request, indent=2), encoding="utf-8")
-            state = initial_state(dataset_path, description, target, run_dir)
+            state = initial_state(
+                dataset_path, description, target, run_dir, tracing.new_trace_id()
+            )
             thread = threading.Thread(
                 target=self._execute, args=(run_dir, state), name=f"run-{run_id}", daemon=True
             )
@@ -209,7 +213,7 @@ class RunManager:
         """The background thread: stream the graph, recording each event as it happens."""
         try:
             with (run_dir / "events.jsonl").open("a", encoding="utf-8") as events_file:
-                for event in GraphRun(state).events():
+                for event in GraphRun(state, entry="api").events():
                     events_file.write(event.model_dump_json() + "\n")
                     events_file.flush()
                     with self._lock:
@@ -265,8 +269,12 @@ class RunManager:
         run_dir = self.run_dir(run_id)
         return [] if run_dir is None else _read_events(run_dir / "events.jsonl")
 
-    def summary(self, run_id: str) -> RunSummary | None:
-        """Everything known about one run, or None if there is no such run."""
+    def summary(self, run_id: str, *, with_trace_url: bool = True) -> RunSummary | None:
+        """Everything known about one run, or None if there is no such run.
+
+        with_trace_url=False skips the LangSmith link (a cached lookup, but the first
+        one is a network call): the run list builds a summary per run and never shows it.
+        """
         run_dir = self.run_dir(run_id)
         if run_dir is None:
             return None
@@ -279,6 +287,7 @@ class RunManager:
         fe_code = run_dir / FE_CODE_FILE
         error = run_dir / "error.txt"
         decision = record.get("task_decision") or {}
+        trace = record.get("trace") or {}
         return RunSummary(
             run_id=run_id,
             status=status,
@@ -303,6 +312,9 @@ class RunManager:
                 for name in DOWNLOADABLE
                 if (run_dir / name).is_file()
             ],
+            trace_url=(
+                tracing.trace_url(trace.get("id"), trace.get("project")) if with_trace_url else None
+            ),
         )
 
     def list_runs(self) -> list[RunListItem]:
@@ -315,7 +327,7 @@ class RunManager:
                 (path / "request.json").exists() or (path / "run.json").exists()
             ):
                 continue  # eval outputs and pre-Phase-6 folders have neither
-            summary = self.summary(path.name)
+            summary = self.summary(path.name, with_trace_url=False)
             if summary is None:
                 continue
             best = next(

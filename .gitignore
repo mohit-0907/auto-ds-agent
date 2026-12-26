@@ -3,6 +3,9 @@ runs/
 *.joblib
 *.pkl
 
+# Eval datasets downloaded by scripts/fetch_openml.py (pinned by OpenML ID)
+datasets/openml/
+
 # Secrets
 .env
 

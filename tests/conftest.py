@@ -1,6 +1,26 @@
 """Shared test setup."""
 
+from collections.abc import Iterator
+
 import pytest
+from langsmith.run_trees import configure as configure_langsmith
+
+
+@pytest.fixture(autouse=True)
+def _no_tracing(request: pytest.FixtureRequest) -> Iterator[None]:
+    """Never send unit-test runs to LangSmith, even with LANGSMITH_TRACING=true in .env.
+
+    A process-wide switch, not an environment change: langsmith caches what it reads
+    from the environment, and the API tests run graphs on their own threads, which a
+    context variable would not reach. The live evals (tests/eval_*.py) are left alone,
+    so they trace when .env says so; that is what they are for.
+    """
+    if request.node.path.name.startswith("eval_"):
+        yield
+        return
+    configure_langsmith(enabled=False)
+    yield
+    configure_langsmith(enabled=None)  # back to "whatever the environment says"
 
 
 @pytest.fixture(autouse=True)

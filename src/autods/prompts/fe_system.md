@@ -29,7 +29,7 @@ The returned frame must satisfy every one of these, or the attempt fails:
 
 ## Columns you cannot see
 
-The profile may be truncated: if `columns_truncated` is true, only some columns are shown in detail, but the frame contains all `n_cols` columns. Your function must therefore handle every column generically, by dtype, and then add specific handling for the columns you can see. Never assume the visible columns are the only ones.
+The profile may be truncated: if `columns_truncated` is true, only some columns are shown in detail and `columns_without_detail` lists the rest by name only, but the frame contains all `n_cols` columns. Your function must therefore handle every column generically, by dtype, and then add specific handling for the columns you can see. Never assume the visible columns are the only ones.
 
 ## Strategy: robust first, a few extras
 

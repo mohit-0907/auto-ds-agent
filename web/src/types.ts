@@ -99,6 +99,7 @@ export interface RunSummary {
   error: string | null
   files: string[]
   downloads: DownloadFile[]
+  trace_url: string | null // the run's LangSmith trace; null when untraced or unreachable
 }
 
 /** One row of GET /api/runs (history page and sidebar). */

@@ -88,39 +88,147 @@ of free text. What this buys, measured:
 
 ## Evaluation
 
-Live runs against the real LLMs (`uv run pytest tests/eval_<name>.py -s`; not part of the
-test suite or CI, since they cost money and need the network). The rows come from three
-separate evals, named in the "How" column: the router and feature evals stop before any
-model is trained, and the model rows come from the full-pipeline arena eval.
+Live runs against the real LLMs (`uv run pytest tests/eval_<name>.py -s`). They are not part
+of the test suite or CI, since they cost money and need the network. Each eval writes its
+numbers to a JSON file in `runs/`. The scoring functions are unit-tested offline, against
+the real error messages of the contract, executor and router.
 
-| What | How | Target | Result |
-|---|---|---|---|
-| Router picks task type and target | 10 labelled datasets, 3 repeats (`eval_router`) | ≥ 80% | **10/10**, all 3 repeats |
-| Generated FE passes on the first attempt | 10 datasets, targets given (`eval_fe`) | ≥ 60% | **10/10** |
-| Generated FE passes within 3 attempts | same run | ≥ 90% | **10/10** |
-| Chosen model clearly beats the dummy baseline | 5 datasets, full pipeline (`eval_arena`) | 5/5 | **5/5** |
-| Same features → identical leaderboard | same 5, arena re-run on the saved features | 5/5 | **5/5** |
-| LLM cost per full run | `token_cost_usd` of 14 real CLI and web runs | report it | **$0.023** mean ($0.019–$0.027) |
+### Does the LLM's feature code help?
 
-How to read these numbers, including the parts that flatter the agent:
+**On accuracy: not measurably. It ties with a fixed recipe.** `tests/eval_ablation.py`
+takes the feature tables the LLM wrote in the feature eval below (12 OpenML datasets,
+3 runs each). It compares each one with the table the agent's fallback recipe makes for the
+same data. That recipe is plain pandas: impute medians, drop ID columns, one-hot encode
+text. Both tables go through the same arena: the same seeded folds (checked by hashing the
+target), the same six models, the same selection rule. A run counts as a win or a loss only
+when one side clearly beats the other by the arena's own rule: a better mean, and better
+on at least 4 of the 5 folds. Anything else is a tie. The comparison reuses the saved
+features, so it makes no LLM calls.
 
-- **The FE result is a ceiling, not a rate.** 10/10 on the first attempt means this eval set
-  is too easy to exercise the corrective loop. These are well-known public datasets
-  (Titanic, iris, diamonds…), probably familiar to the model, and it is a single pass:
-  generated code differs between runs. The loop is shown working by `eval_graph`, which
-  injects faults: a dropped row was repaired on attempt 2; a 0.01 s timeout failed all 3
-  attempts and the fallback recipe took over. One natural failure was repaired on Titanic
-  in development (attempt 1 wrote into a read-only pandas 3 array; attempt 2 passed).
-- **The router descriptions are explicit** ("predict the sale price…"), and the sanity check
-  never had to correct a decision in the eval; its value is shown by unit tests. A harder
-  set with vague descriptions and ambiguous targets is the obvious next eval.
-- **A leakage trap did not fire**: a text copy of the target was planted in a dataset, and
-  the model excluded it itself in 3 of 3 runs, so the validator's leakage check (tested
-  offline) was never needed live.
+The table compares the model the arena chose on each side. Columns that are only known
+after the outcome are removed from both tables (see "fair vs raw" below). ↑ = higher is
+better, ↓ = lower is better.
+
+| Dataset | Metric | Fallback recipe | LLM features (run 1 · 2 · 3) | LLM runs W–T–L | Verdict |
+|---|---|---|---|---|---|
+| anneal | macro F1 ↑ | 0.966 | 0.972 · 0.973 · 0.970 | 0–3–0 | tie |
+| colic | ROC-AUC ↑ | 0.802 | 0.800 · 0.800 · 0.800 | 0–0–3 | loss |
+| credit_approval | ROC-AUC ↑ | 0.935 | 0.935 · 0.935 · 0.935 | 0–3–0 | tie |
+| dresses_sales | ROC-AUC ↑ | 0.579 | 0.596 · 0.596 · 0.596 | 3–0–0 | win |
+| eucalyptus | macro F1 ↑ | 0.634 | 0.666 · 0.666 | 2–0–0 | win |
+| house_sales | RMSE ↓ | 120,631 | 121,200 · 121,200 · 119,723 | 1–2–0 | tie |
+| kick | ROC-AUC ↑ | 0.782 | 0.780 · 0.780 · 0.780 | 0–0–3 | loss |
+| mercedes | RMSE ↓ | 8.436 | 8.452 · 8.452 · 8.452 | 0–3–0 | tie |
+| moneyball | RMSE ↓ | 23.98 | 23.90 · 23.90 · 23.90 | 3–0–0 | win |
+| soybean | macro F1 ↑ | 0.958 | 0.958 · 0.958 · 0.958 | 0–3–0 | tie |
+| speed_dating | ROC-AUC ↑ | 0.8732 | 0.8734 · 0.8748 · 0.8745 | 0–3–0 | tie |
+| us_crime | RMSE ↓ | 0.1333 | 0.1395 · 0.1395 · 0.1354 | 0–0–3 | loss |
+
+- **Per dataset: 3 wins, 6 ties, 3 losses.** Per run: 9 wins, 17 ties and 9 losses out of
+  35 (eucalyptus has 2 runs; the third was lost to a connection error).
+- **Mean difference:** +0.005 for classification (half a point of ROC-AUC or F1). For
+  regression the RMSE is 0.9% *worse*.
+- **Same model on both sides** (HistGradientBoosting against HistGradientBoosting, so the
+  arena's choice of model cannot hide or create a difference): 3 wins, 24 ties, 8 losses.
+- **Fair vs raw.** Two datasets contain columns that are only known after the outcome. In
+  colic (predict whether the lesion was surgical), `surgery` and `outcome` are known
+  afterwards. In moneyball (predict runs scored), `W`, `Playoffs`, `RankSeason` and
+  `RankPlayoffs` are known afterwards. I listed these columns by hand, and "fair" removes them
+  from both tables. The recipe treats each column on its own, so removing them afterwards
+  is the same as removing them first. Raw, with nothing removed, gives the same verdict
+  counts, but the mean classification difference becomes −0.006. The reason is colic: the
+  recipe keeps the post-outcome columns and scores 0.891, while the LLM left them out in all
+  3 runs and scored 0.800.
+
+How to read it:
+
+- **On clean tabular data, the LLM mostly writes what the recipe already does**: impute,
+  encode, drop IDs. Tree models need little feature engineering, so there is not much to
+  gain. On credit_approval and soybean the two tables score exactly the same.
+- **The wins are small**: +0.017 ROC-AUC on dresses_sales, +0.03 macro F1 on eucalyptus,
+  and 0.3% lower RMSE on moneyball.
+- **The losses come from the LLM's own choices, and one was checked.** On us_crime the LLM
+  replaced the state code with a frequency count, and dropped `county`, `community` and
+  `fold`. Removing those four columns from the recipe's table reproduces the loss
+  (HistGradientBoosting RMSE 0.1333 → 0.1371; the LLM's table gives 0.1367). So the loss
+  comes from that decision, not from noise. On colic and kick the losses are about 0.002,
+  but the recipe wins on 4 of 5 folds every time.
+- **The LLM's measurable value is judgment about leaks, not accuracy, and that judgment is
+  not consistent.** On colic it left out the post-outcome columns in 3 of 3 runs; the recipe
+  cannot know they are post-outcome. It also caught most of the planted leaks (next
+  section). On moneyball, however, it kept the season's wins `W` in all 3 clean runs.
+- **XGBoost and LightGBM crashed on some feature names, on both sides.** On colic, XGBoost
+  failed in every arena (feature names containing `[` or `<`). On speed_dating, XGBoost and
+  LightGBM both failed (special JSON characters). The arena records the failed model and
+  carries on with the other five, so both sides are affected equally. This is a known bug
+  (see Known limitations).
+
+### Generated feature code
+
+`tests/eval_fe_v2.py` uses 12 OpenML datasets, pinned by ID and version
+(`scripts/fetch_openml.py`) and chosen because they are messy: 63% missing values (anneal),
+19 classes (soybean), 73k rows (kick), 127 columns (us_crime), 377 columns (mercedes). The
+target is given and each dataset runs 3 times. Four of the datasets are also run with a
+planted leak: an exact re-coding of the target (`ref_code`) or a noisy proxy that
+correlates 0.9 with it (`assessment_score`).
+
+| What | Result |
+|---|---|
+| Passes the contract on the first attempt (clean runs) | **35/35** (1 of 36 runs lost to an OpenAI connection error in the router) |
+| First attempt, all runs including leak variants | **58/59** |
+| Passes within 3 attempts | **59/59** |
+| Planted exact leak kept out of the features | **9/12** |
+| Planted noisy leak kept out of the features | **12/12** |
+| LLM cost | $1.22 in total, **$0.020 per run** |
+
+- The one failure (a pyarrow `TypeError` on moneyball) was repaired by the LLM on attempt 2.
+- **All 3 missed exact leaks are eucalyptus.** The LLM took `ref_code` for an ID code and
+  one-hot encoded it. Each resulting column correlates only 0.79 with the target, and the
+  contract checks one column at a time (threshold 0.99), so it cannot see a leak that has
+  been spread over dummy columns.
+
+### Router
+
+`tests/eval_router.py` has 48 cases in 9 categories: explicit descriptions (the v1 set),
+vague descriptions, unnamed targets, coded column names (`c1…c10`, Spanish), two plausible
+targets, out-of-scope requests, in-scope requests that sound out of scope, adversarial
+cases (typos, a Spanish description), and wide tables. Every case runs 3 times on both
+models.
+
+| What | gpt-6-luna (in use) | gpt-6.1-sol |
+|---|---|---|
+| Cases right in all 3 runs | **48/48** | **48/48** |
+| Out-of-scope requests | 21 right refusals, 0 wrong refusals, 0 impossible requests accepted | same |
+| Cost per call | **$0.0003** | $0.0055 (~18×) |
+
+- **The eval found a real bug.** The profile shows 40 columns in detail. Before the fix, a
+  target outside those 40 could not be chosen, and the wide-table cases scored **0/4 on both
+  models**. On a 300-column table, both models silently picked the last visible column as
+  the target, with confidence 0.65–0.84. That run would have trained and reported a model of
+  the wrong target. The profile now lists every column by name: **4/4 on both models**.
+- **This is still a ceiling, not a rate.** The harder cases test language understanding,
+  which frontier models have. With no mistakes there is nothing to measure calibration on,
+  and the sanity check never had to change a decision.
+
+### Full pipeline (v1 evals)
+
+| What | How | Result |
+|---|---|---|
+| Chosen model clearly beats the dummy baseline | 5 datasets, full pipeline (`eval_arena`) | **5/5** |
+| Same features → identical leaderboard | the same 5, arena re-run on the saved features | **5/5** |
+| Repair loop under injected faults | `eval_graph` | a dropped row was repaired on attempt 2; a 0.01 s timeout failed all 3 attempts and the fallback took over |
+| LLM cost per full run | `token_cost_usd` of 14 real CLI and web runs | **$0.023** mean ($0.019–$0.027) |
+
+Other caveats:
+
 - **A good score is not always a good model.** On `healthexp` (life expectancy by country and
-  year) the arena reports an RMSE of 0.32 years, because random K-fold lets a model fill in
-  a gap between a country's neighbouring years. Forecasting future years would be far
-  less accurate. The report flagged this as a caveat; the agent cannot detect it.
+  year), the arena reports an RMSE of 0.32 years. Random K-fold lets a model fill in a gap
+  between a country's neighbouring years, so forecasting future years would be far less
+  accurate. The report flagged this as a caveat; the agent cannot detect it.
+- **There is no retry on transient LLM errors.** 2 of about 62 live runs hit an OpenAI
+  connection error. In the router, the run ends without a model. In feature code
+  generation, the agent goes straight to the fallback recipe.
+- **All datasets are public**, so the LLM may know them.
 
 ## Usage
 
@@ -201,6 +309,33 @@ two stages: Node builds the frontend, and only the built files are copied into a
 Python image, which runs as an ordinary user that can write to `runs/` and nowhere else.
 CI builds it and checks that it starts on every push.
 
+## Monitoring
+
+Runs can be traced in [LangSmith](https://smith.langchain.com). Tracing is off by default;
+to turn it on, add to `.env` (Docker: the same file via `--env-file`):
+
+```
+LANGSMITH_TRACING=true
+LANGSMITH_API_KEY=lsv2_...
+```
+
+Each run is then one trace: a span per graph node (profiler, router, every feature attempt
+and its sandbox run, the arena, the reporter) with its duration, and inside the LLM nodes
+the prompt, the structured answer and the token counts. Runs are tagged `cli`, `api` or
+`eval` and carry the run folder and dataset name as metadata. `run.json` records the trace
+ID, and the web app's Results tab links to the trace. `autods serve` says on startup
+whether tracing is on, and warns when it is on without a key (LangSmith would otherwise
+drop the traces quietly).
+
+- **What is sent:** everything a node reads and writes, including the dataset profile
+  (column names, statistics, a few sample values) and the generated feature code. Turn
+  tracing off for data you don't want to leave your machine.
+- **Projects:** normal runs go to `auto-ds-agent` (or `LANGSMITH_PROJECT`), the live eval
+  scripts to `<project>-eval`, so experiments don't mix with real use.
+- **Never traced:** the unit tests, whatever `.env` says (a process-wide switch in
+  `tests/conftest.py`). The sandbox never sees the LangSmith key: its environment is an
+  allowlist.
+
 ## Development
 
 ```bash
@@ -241,6 +376,19 @@ job that builds the image and checks that it starts and serves the app.
   model on at least 4 of 5 folds, or the simpler one wins. Models ranked below the top are
   never tested against the winner, so a lower-ranked model can sometimes clearly beat the
   chosen one; the Results tab marks such comparisons "untested".
+- **The LLM's feature code is not measurably more accurate than the fallback recipe.**
+  Across 12 datasets: 3 wins, 6 ties, 3 losses (see Evaluation). What it adds that can be
+  measured is judgment about leaks, and that judgment is not consistent.
+- **The leak check looks at one column at a time.** A leak that is one-hot encoded into
+  several columns passes, because each column alone correlates below 0.99 with the target.
+  A leaky column that was already in the data only raises a warning, so the fallback recipe
+  keeps it.
+- **Some column names crash XGBoost and LightGBM.** Names containing `[`, `]`, `<` or
+  special JSON characters make these models fail. The arena drops the failed model for that
+  run instead of renaming the columns.
+- **There is no retry on transient LLM errors.** A connection error in the router ends the
+  run without a model. In feature code generation, it sends the run straight to the
+  fallback recipe.
 - **The agent sees a profile, not how the data was collected.** In the NYC taxi data, cash
   tips are recorded as $0, so "predict the tip" partly learns the payment method. Nothing
   in the column statistics says so, and the agent cannot know it.

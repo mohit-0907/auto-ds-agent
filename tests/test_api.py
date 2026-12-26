@@ -128,13 +128,35 @@ def test_history_lists_web_and_cli_runs(client: TestClient, tmp_path: Path) -> N
     assert item["best_model_id"] == "hgb"
 
 
+def test_a_run_links_to_its_trace_but_the_list_never_looks_it_up(
+    monkeypatch: pytest.MonkeyPatch, client: TestClient, tmp_path: Path
+) -> None:
+    run = tmp_path / "runs" / "20261206_120000_traced"
+    run.mkdir(parents=True)
+    (run / "run.json").write_text(
+        json.dumps({"inputs": {}, "trace": {"id": "abc", "project": "auto-ds-agent"}})
+    )
+    lookups: list[tuple[str, str]] = []
+
+    def fake_trace_url(trace_id: str, project: str) -> str:
+        lookups.append((trace_id, project))
+        return f"https://smith.example/r/{trace_id}"
+
+    monkeypatch.setattr("autods.tracing.trace_url", fake_trace_url)
+
+    client.get("/api/runs")  # the sidebar's list: one summary per run, no link needed
+    assert lookups == []
+    assert client.get(f"/api/runs/{run.name}").json()["trace_url"] == "https://smith.example/r/abc"
+    assert lookups == [("abc", "auto-ds-agent")]
+
+
 def test_a_second_upload_while_busy_is_refused(
     monkeypatch: pytest.MonkeyPatch, client: TestClient, tmp_path: Path
 ) -> None:
     release = threading.Event()
 
     class SlowRun:
-        def __init__(self, state: dict) -> None:
+        def __init__(self, state: dict, entry: str | None = None) -> None:
             pass
 
         def events(self):
@@ -153,7 +175,7 @@ def test_a_second_upload_while_busy_is_refused(
 
 def test_a_crash_is_reported_as_failed(monkeypatch: pytest.MonkeyPatch, client: TestClient) -> None:
     class CrashingRun:
-        def __init__(self, state: dict) -> None:
+        def __init__(self, state: dict, entry: str | None = None) -> None:
             pass
 
         def events(self):

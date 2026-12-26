@@ -35,6 +35,7 @@ from typing import Any
 
 import pytest
 
+from autods import tracing
 from autods.config import MAX_FE_ATTEMPTS, PROJECT_ROOT, RUNS_DIR
 from autods.graph import RECURSION_LIMIT, build_graph, initial_state, new_run_dir
 
@@ -60,30 +61,37 @@ results: list[dict[str, Any]] = []
 def _feature_engineering(file: str, description: str, target: str) -> dict[str, Any]:
     """Run the graph until feature engineering is over; describe what happened."""
     dataset = DATASETS / file
-    state = initial_state(dataset, description, target, new_run_dir(dataset))
+    state = initial_state(
+        dataset, description, target, new_run_dir(dataset), tracing.new_trace_id()
+    )
     attempts: list[str] = []  # one outcome line per generated attempt
     source, cost, start = None, 0.0, time.monotonic()
 
     # Updates only: each is what one node just wrote, so nothing depends on how
     # LangGraph orders "updates" and "values" chunks within a step.
-    for chunk in build_graph().stream(
-        state, {"recursion_limit": RECURSION_LIMIT}, stream_mode="updates"
-    ):
-        node, update = next(iter(chunk.items()))
-        update = update or {}
-        cost += update.get("token_cost_usd", 0.0)  # each node returns only its own cost
-        if node == "sandbox":
-            if update.get("processed_data_path"):
-                attempts.append("passed")
-                source = "generated"
-            else:
-                attempts.append((update.get("tracebacks") or ["?"])[0].splitlines()[0][:160])
-        if node == "fe_codegen" and update.get("fe_code") is None:
-            attempts.append("code generation failed (LLM error)")
-        if node == "fallback_fe":
-            source = "fallback"
-        if source is not None or node in {"arena", "reporter"}:
-            break  # FE is over (or the run left the FE loop early): stop before the arena
+    config = {"recursion_limit": RECURSION_LIMIT, **tracing.run_config(state, "eval")}
+    with tracing.eval_project():
+        stream = build_graph().stream(state, config, stream_mode="updates")
+        try:
+            for chunk in stream:
+                node, update = next(iter(chunk.items()))
+                update = update or {}
+                cost += update.get("token_cost_usd", 0.0)  # each node returns its own cost
+                if node == "sandbox":
+                    if update.get("processed_data_path"):
+                        attempts.append("passed")
+                        source = "generated"
+                    else:
+                        first_line = (update.get("tracebacks") or ["?"])[0].splitlines()[0]
+                        attempts.append(first_line[:160])
+                if node == "fe_codegen" and update.get("fe_code") is None:
+                    attempts.append("code generation failed (LLM error)")
+                if node == "fallback_fe":
+                    source = "fallback"
+                if source is not None or node in {"arena", "reporter"}:
+                    break  # FE is over (or the run left the FE loop early): skip the arena
+        finally:
+            stream.close()  # end the trace here, not whenever the generator is collected
 
     return {
         "dataset": file,
@@ -96,6 +104,7 @@ def _feature_engineering(file: str, description: str, target: str) -> dict[str, 
         "cost_usd": round(cost, 4),
         "seconds": round(time.monotonic() - start, 1),
         "run_dir": state["run_dir"],  # each attempt's code and output, under fe/
+        "trace_id": state["trace_id"],  # None unless LangSmith tracing was on
     }
 
 

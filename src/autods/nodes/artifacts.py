@@ -26,6 +26,7 @@ import joblib
 import pandas as pd
 import structlog
 
+from autods import tracing
 from autods.arena.candidates import candidates
 from autods.arena.scoring import prepare_xy
 from autods.config import (
@@ -195,6 +196,12 @@ def run_record(state: AgentState) -> dict[str, Any]:
         "selection": None if state["selection"] is None else state["selection"].model_dump(),
         "warnings": state["warnings"],
         "token_cost_usd": round(state["token_cost_usd"], 6),
+        # Which LangSmith trace holds this run's spans; None when tracing was off.
+        "trace": (
+            None
+            if state["trace_id"] is None
+            else {"id": state["trace_id"], "project": tracing.project_name()}
+        ),
         "artifacts": sorted(p.name for p in run_dir.iterdir()) if run_dir.is_dir() else [],
         "finished_at": datetime.now().isoformat(timespec="seconds"),
     }

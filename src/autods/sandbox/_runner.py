@@ -12,6 +12,7 @@ result breaks the contract in a way Parquet cannot carry back to the parent
 (message on stderr after CONTRACT_PREFIX); 4 writing the output failed.
 """
 
+import os
 import sys
 import traceback
 
@@ -65,4 +66,11 @@ def main(code_path: str, in_path: str, out_path: str, target_column: str) -> int
 
 
 if __name__ == "__main__":
-    sys.exit(main(*sys.argv[1:5]))
+    exit_code = main(*sys.argv[1:5])
+    # The work is done and the output file is closed. Leave without Python's normal shutdown:
+    # on Linux, about 3% of children aborted there (exit -6, "terminate called without an
+    # active exception": a native library's thread was still alive), so the parent took a
+    # finished run for a crash. os._exit does not flush, so do that first.
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(exit_code)

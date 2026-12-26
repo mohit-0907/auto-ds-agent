@@ -168,7 +168,8 @@ def build_facts(state: AgentState) -> str:
         if profile.columns_truncated:
             lines.append(
                 f"- The task router saw {len(profile.columns)} of the {profile.n_cols} "
-                "columns in detail (profile truncated to fit the prompt budget)."
+                "columns in detail and the rest by name only (profile truncated to fit "
+                "the prompt budget)."
             )
     lines.append(f"- User's description: {state['user_description'] or '(none)'}")
 

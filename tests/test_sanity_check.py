@@ -4,6 +4,7 @@ Target profiles are built with the real profile_column, so these exercise the
 statistics the check will actually see, not hand-written approximations.
 """
 
+from pathlib import Path
 from typing import Any
 
 import pandas as pd
@@ -11,8 +12,12 @@ import pytest
 
 from autods.config import PROJECT_ROOT, SANITY_FLAGGED_CONFIDENCE
 from autods.nodes.profiler import fit_to_budget, profile_column, profile_dataset
-from autods.nodes.sanity_check import check_task_type, sanity_check_node
-from autods.state import ColumnProfile, TaskDecision
+from autods.nodes.sanity_check import (
+    _profile_target_from_file,
+    check_task_type,
+    sanity_check_node,
+)
+from autods.state import ColumnProfile, DataProfile, TaskDecision
 from tests.helpers import make_state
 
 
@@ -213,3 +218,62 @@ def test_node_degrades_when_target_missing_from_profile() -> None:
     state = make_state(data_profile=profile, task_decision=_decision("regression", target="gone"))
 
     assert "skipped" in sanity_check_node(state)["warnings"][0]
+
+
+# --- A target the budget left without detail ------------------------------------------
+
+AMES = PROJECT_ROOT / "datasets" / "ames_train.csv"
+
+
+@pytest.fixture(scope="module")
+def ames_profile() -> DataProfile:
+    return fit_to_budget(profile_dataset(pd.read_csv(AMES), None))
+
+
+def test_target_without_detail_is_checked_from_the_file(ames_profile: DataProfile) -> None:
+    # GarageCars (0-4) has no detail in the truncated profile; the check must still see
+    # that "regression" on 5 whole-number levels is debatable.
+    assert "GarageCars" in ames_profile.columns_without_detail
+    state = make_state(
+        dataset_path=str(AMES),
+        data_profile=ames_profile,
+        task_decision=_decision("regression", target="GarageCars"),
+    )
+    update = sanity_check_node(state)
+
+    assert update["task_decision"].confidence == SANITY_FLAGGED_CONFIDENCE
+    assert "5 whole-number levels" in update["warnings"][0]
+
+
+def test_target_from_the_file_has_the_statistics_the_full_profile_has() -> None:
+    # Same loader, same profile_column: the check sees exactly what it would have
+    # seen had the budget kept the column.
+    full = profile_dataset(pd.read_csv(AMES), None)
+    for name in ("GarageCars", "CentralAir", "SaleCondition"):
+        expected = next(c for c in full.columns if c.name == name)
+        assert _profile_target_from_file(str(AMES), name) == expected
+
+
+def test_certain_override_applies_to_a_target_without_detail(ames_profile: DataProfile) -> None:
+    state = make_state(
+        dataset_path=str(AMES),
+        data_profile=ames_profile,
+        task_decision=_decision("multiclass_classification", target="CentralAir"),
+    )
+    update = sanity_check_node(state)
+
+    assert update["task_decision"].task_type == "binary_classification"  # Y/N
+
+
+def test_unreadable_file_for_a_target_without_detail_degrades(
+    ames_profile: DataProfile, tmp_path: Path
+) -> None:
+    state = make_state(
+        dataset_path=str(tmp_path / "deleted.csv"),
+        data_profile=ames_profile,
+        task_decision=_decision("regression", target="GarageCars"),
+    )
+    update = sanity_check_node(state)
+
+    assert "task_decision" not in update
+    assert "skipped" in update["warnings"][0]

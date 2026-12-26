@@ -28,7 +28,7 @@ class IdleRun:
 
     release = threading.Event()
 
-    def __init__(self, state: dict) -> None:
+    def __init__(self, state: dict, entry: str | None = None) -> None:
         pass
 
     def events(self):

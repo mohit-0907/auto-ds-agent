@@ -31,6 +31,7 @@ from typing import Any
 
 import pytest
 
+from autods import tracing
 from autods.arena.selection import BASELINE_ID, clearly_beats
 from autods.config import PROJECT_ROOT, RUNS_DIR
 from autods.graph import RECURSION_LIMIT, build_graph, initial_state, new_run_dir
@@ -56,7 +57,9 @@ results: list[dict[str, Any]] = []
 def _run(file: str, description: str, target: str) -> AgentState:
     dataset = DATASETS / file
     state = initial_state(dataset, description, target, new_run_dir(dataset))
-    return build_graph().invoke(state, {"recursion_limit": RECURSION_LIMIT})
+    config = {"recursion_limit": RECURSION_LIMIT, **tracing.run_config(state, "eval")}
+    with tracing.eval_project():
+        return build_graph().invoke(state, config)
 
 
 @pytest.mark.parametrize(("file", "description", "target"), CASES, ids=[c[0] for c in CASES])

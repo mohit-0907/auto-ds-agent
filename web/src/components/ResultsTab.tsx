@@ -29,6 +29,7 @@ export function ResultsTab({ summary, onOpenReport }: Props) {
           files={summary.downloads}
           costUsd={summary.token_cost_usd}
           fallback={summary.outcome === 'fallback'}
+          traceUrl={summary.trace_url}
         />
       </div>
       <Leaderboard
