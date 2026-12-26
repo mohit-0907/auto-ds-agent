@@ -349,12 +349,21 @@ the agent works but can't tell good from great, and they don't answer the centra
 **DoD:** CLI, web and eval runs appear as traces with the run ID; `runs/eval_*_v2` JSONs
 reproduce the README tables; the README can answer "does the LLM help?" with a number.
 
-**Later (not scoped yet):** 9.5 sandbox runs as a separate user (blocker for public hosting:
-sandboxed code can read the server's key from `/proc/1/environ`) · 9.6 public-mode guardrails
-(daily budget cap, per-IP rate limit, baked-in example runs, per-visitor run history via an
-anonymous browser ID) · 9.7 deploy to Hugging Face Spaces (Docker; the disk is wiped on
-restart, so durable run history needs paid storage or an external store) · optional LangGraph
-checkpointer to resume runs interrupted by a restart (resumes a run; does not identify users).
+- **9.5 Read-only public demo** *(added 2026-12-26; chosen over live public runs)*: a static
+  site on GitHub Pages (HF Docker Spaces turned out to need a paid plan): the frontend's
+  `VITE_STATIC` build + the showcase runs' API replies saved as JSON
+  (`scripts/export_static.py`), deployed by `.github/workflows/pages.yml`. Four baked runs
+  (`showcase/runs/`, `scripts/bake_showcase.py`); no server, no API key. Also a read-only
+  server mode (`AUTODS_READ_ONLY`, 403 on new runs) for hosting the image.
+  **DoD:** the Pages URL opens, every tab of every baked run works, a run cannot be started.
+
+**Later (not scoped; live public runs would need all three):** the sandbox runs as a
+separate user (sandboxed code can read the server's key from `/proc/1/environ`; needs a host
+where the app has root to switch users, e.g. a VM, not a single-user container host) · public-mode guardrails
+(daily budget cap, per-IP rate limit, per-visitor run history via an anonymous browser ID) ·
+durable run history (free container hosts wipe the disk on restart: paid storage or an
+external store). Optional: a LangGraph checkpointer to resume runs interrupted by a restart (resumes a
+run; does not identify users).
 
 ---
 

@@ -1,0 +1,273 @@
+{
+  "inputs": {
+    "dataset_path": "Titanic-Dataset.csv",
+    "user_description": "Predict which passengers survived",
+    "target_column": "Survived"
+  },
+  "config": {
+    "router_model": "openai:gpt-6-luna",
+    "fe_codegen_model": "openai:gpt-6.1-sol",
+    "reporter_model": "openai:gpt-6.1-sol",
+    "max_fe_attempts": 3,
+    "cv_folds": 5,
+    "random_state": 42,
+    "selection_min_fold_win_rate": 0.8
+  },
+  "profile": {
+    "n_rows": 891,
+    "n_cols": 12,
+    "columns_truncated": false
+  },
+  "task_decision": {
+    "task_type": "binary_classification",
+    "target_column": "Survived",
+    "reasoning": "The specified target column, Survived, has exactly two distinct values (0 and 1) and no missing values. This supports binary classification to predict whether a passenger survived.",
+    "confidence": 0.99,
+    "unsupported_reason": null
+  },
+  "feature_engineering": {
+    "attempts": [
+      {
+        "attempt": 1,
+        "explanation": "Drop PassengerId, raw Name, and Ticket because they are identifiers or high-cardinality passenger labels. Median-impute numeric features, one-hot encode low-cardinality categories such as Sex and Embarked, and frequency-encode remaining categorical columns such as Cabin. Add three passenger-specific features: family size, a grouped honorific extracted from Name, and cabin deck. The function also handles additional columns generically, converts recognized dates into calendar parts, removes nonfinite feature values, and preserves Survived exactly as received.",
+        "outcome": "[invalid_output at full stage] Output of the full run breaks the contract: Row count changed from 891 to 890. Do not drop or add rows: impute missing values instead of dropping them.",
+        "code_file": "fe/attempt_1/generated_fe.py"
+      },
+      {
+        "attempt": 2,
+        "explanation": "The row-count error was caused by the final wrapper redefining engineer_features and returning .iloc[:-1], which removed the last passenger. The corrected code defines the function only once and preserves the complete original index and target unchanged. It drops PassengerId, raw names, and tickets; imputes numeric features; one-hot encodes small categorical columns; and frequency encodes larger categorical columns such as Cabin. It also adds family size, passenger title, and cabin deck as three useful passenger-specific features, while handling any additional columns generically.",
+        "outcome": "passed validation",
+        "code_file": "fe/attempt_2/generated_fe.py"
+      }
+    ],
+    "final_source": "generated (attempt 2)"
+  },
+  "leaderboard": [
+    {
+      "model_id": "hgb",
+      "model_name": "Hist Gradient Boosting",
+      "status": "success",
+      "metrics": {
+        "roc_auc": 0.8800682669630205,
+        "accuracy": 0.8428535559600778,
+        "precision": 0.8256278905878874,
+        "recall": 0.7485080988917305
+      },
+      "metrics_std": {
+        "roc_auc": 0.024341385707489793,
+        "accuracy": 0.0186079075098966,
+        "precision": 0.02432852188864603,
+        "recall": 0.03418122394968347
+      },
+      "primary_metric": "roc_auc",
+      "fold_scores": [
+        0.9146903820816865,
+        0.893114973262032,
+        0.8456550802139038,
+        0.8607620320855616,
+        0.8861188671719187
+      ],
+      "training_time_s": 11.880056142807007,
+      "predict_time_s": 0.05237131118774414,
+      "error": null
+    },
+    {
+      "model_id": "lgbm",
+      "model_name": "LightGBM",
+      "status": "success",
+      "metrics": {
+        "roc_auc": 0.8776883122977589,
+        "accuracy": 0.8293766869625259,
+        "precision": 0.7922164188468536,
+        "recall": 0.754390451832907
+      },
+      "metrics_std": {
+        "roc_auc": 0.022708391203978245,
+        "accuracy": 0.021684969819625182,
+        "precision": 0.03640705385705021,
+        "recall": 0.025145071693071012
+      },
+      "primary_metric": "roc_auc",
+      "fold_scores": [
+        0.902832674571805,
+        0.8957887700534758,
+        0.8384358288770054,
+        0.8697860962566848,
+        0.8815981917298231
+      ],
+      "training_time_s": 4.281874656677246,
+      "predict_time_s": 0.19906301498413087,
+      "error": null
+    },
+    {
+      "model_id": "xgb",
+      "model_name": "XGBoost",
+      "status": "success",
+      "metrics": {
+        "roc_auc": 0.8743568756145894,
+        "accuracy": 0.8259933463059443,
+        "precision": 0.7904427288799275,
+        "recall": 0.7455242966751918
+      },
+      "metrics_std": {
+        "roc_auc": 0.02307421252771561,
+        "accuracy": 0.026812703593938184,
+        "precision": 0.0451597487996361,
+        "recall": 0.030927908884735327
+      },
+      "primary_metric": "roc_auc",
+      "fold_scores": [
+        0.9045454545454544,
+        0.8901069518716579,
+        0.8393716577540108,
+        0.8584224598930481,
+        0.8793378540087754
+      ],
+      "training_time_s": 16.40907049179077,
+      "predict_time_s": 0.40193934440612794,
+      "error": null
+    },
+    {
+      "model_id": "logreg",
+      "model_name": "Logistic Regression",
+      "status": "success",
+      "metrics": {
+        "roc_auc": 0.8725228842307493,
+        "accuracy": 0.8282593685267716,
+        "precision": 0.783705224514048,
+        "recall": 0.7629582267689685
+      },
+      "metrics_std": {
+        "roc_auc": 0.02468055725667463,
+        "accuracy": 0.015549570338971561,
+        "precision": 0.018566056287006423,
+        "recall": 0.03753738488164443
+      },
+      "primary_metric": "roc_auc",
+      "fold_scores": [
+        0.9024374176548089,
+        0.8683155080213903,
+        0.8425802139037434,
+        0.8498663101604278,
+        0.8994149714133759
+      ],
+      "training_time_s": 0.2850301265716553,
+      "predict_time_s": 0.041477203369140625,
+      "error": null
+    },
+    {
+      "model_id": "rf",
+      "model_name": "Random Forest",
+      "status": "success",
+      "metrics": {
+        "roc_auc": 0.870565006217884,
+        "accuracy": 0.8102881175067479,
+        "precision": 0.76575329057837,
+        "recall": 0.7309889173060529
+      },
+      "metrics_std": {
+        "roc_auc": 0.02659050601529854,
+        "accuracy": 0.020198813005548034,
+        "precision": 0.03784696417157799,
+        "recall": 0.02715577851341944
+      },
+      "primary_metric": "roc_auc",
+      "fold_scores": [
+        0.9144268774703558,
+        0.8538770053475936,
+        0.8383021390374331,
+        0.8612967914438503,
+        0.8849222177901874
+      ],
+      "training_time_s": 17.313966989517212,
+      "predict_time_s": 0.48885335922241213,
+      "error": null
+    },
+    {
+      "model_id": "dummy",
+      "model_name": "Dummy (class priors)",
+      "status": "success",
+      "metrics": {
+        "roc_auc": 0.5,
+        "accuracy": 0.6161634548992531,
+        "precision": 0.0,
+        "recall": 0.0
+      },
+      "metrics_std": {
+        "roc_auc": 0.0,
+        "accuracy": 0.002324923639127706,
+        "precision": 0.0,
+        "recall": 0.0
+      },
+      "primary_metric": "roc_auc",
+      "fold_scores": [
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5
+      ],
+      "training_time_s": 0.02819538116455078,
+      "predict_time_s": 0.03383660316467285,
+      "error": null
+    }
+  ],
+  "best_model_id": "hgb",
+  "selection": {
+    "chosen_model_id": "hgb",
+    "top_model_id": "hgb",
+    "n_folds": 5,
+    "min_fold_wins": 4,
+    "comparisons": [
+      {
+        "model_id": "lgbm",
+        "model_name": "LightGBM",
+        "better_mean": false,
+        "folds_won": 3,
+        "clearly": false,
+        "tested": false
+      },
+      {
+        "model_id": "xgb",
+        "model_name": "XGBoost",
+        "better_mean": false,
+        "folds_won": 5,
+        "clearly": true,
+        "tested": false
+      },
+      {
+        "model_id": "logreg",
+        "model_name": "Logistic Regression",
+        "better_mean": false,
+        "folds_won": 4,
+        "clearly": true,
+        "tested": true
+      },
+      {
+        "model_id": "rf",
+        "model_name": "Random Forest",
+        "better_mean": false,
+        "folds_won": 4,
+        "clearly": true,
+        "tested": false
+      }
+    ],
+    "baseline": {
+      "baseline_name": "Dummy (class priors)",
+      "baseline_score": 0.5,
+      "kind": "difference",
+      "value": 0.38006826696302054
+    }
+  },
+  "warnings": [],
+  "token_cost_usd": 0.047824,
+  "trace": null,
+  "artifacts": [
+    "events.jsonl",
+    "fe_code.py",
+    "leaderboard.csv",
+    "report.md",
+    "request.json"
+  ],
+  "finished_at": "2026-12-26T18:29:42"
+}

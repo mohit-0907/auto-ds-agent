@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from autods.api.app import create_app
 from autods.arena.candidates import candidates
-from autods.config import PROJECT_ROOT
+from autods.config import PROJECT_ROOT, env_flag
 from autods.progress import StageEvent
 from autods.state import FECode, ReportNarrative, TaskDecision
 from tests.helpers import install_scripted_llm, ok_result
@@ -224,6 +224,45 @@ def test_a_run_without_an_api_key_is_refused_before_anything_is_saved(
     assert response.json()["detail"].startswith("OPENAI_API_KEY is not set")
     assert not (tmp_path / "runs").exists()
     assert client.get("/api/health").json() == {"status": "ok"}  # the server stays up
+
+
+def test_a_read_only_server_refuses_runs_but_still_shows_them(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # The public demo: no API key, finished runs baked in, nothing new may start.
+    monkeypatch.setattr("autods.llm.missing_api_keys", lambda: ["OPENAI_API_KEY"])
+    run = tmp_path / "runs" / "20261206_120000_titanic-dataset"
+    run.mkdir(parents=True)
+    (run / "run.json").write_text(json.dumps({"inputs": {}, "best_model_id": "hgb"}))
+    client = TestClient(create_app(tmp_path / "runs", read_only=True))
+
+    upload = _upload(client)
+    sample = client.post("/api/runs", data={"description": "d", "sample": "../../.env"})
+
+    for response in (upload, sample):
+        # 403, not 503 or 400: refused for being read-only, before the key or the name
+        # is even looked at.
+        assert response.status_code == 403
+        assert response.json()["detail"].startswith("This is a read-only demo")
+    assert [p.name for p in (tmp_path / "runs").iterdir()] == [run.name]  # nothing created
+    info = client.get("/api/info").json()
+    assert info["read_only"] is True and info["read_only_message"].startswith("This is")
+    assert client.get(f"/api/runs/{run.name}").json()["status"] == "finished"
+
+
+def test_a_normal_server_says_it_is_not_read_only(client: TestClient) -> None:
+    assert client.get("/api/info").json() == {"read_only": False, "read_only_message": None}
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [("1", True), ("TRUE", True), (" yes ", True), ("0", False), ("no", False), ("", False)],
+)
+def test_env_flag_reads_yes_and_no(
+    monkeypatch: pytest.MonkeyPatch, value: str, expected: bool
+) -> None:
+    monkeypatch.setenv("AUTODS_TEST_FLAG", value)
+    assert env_flag("AUTODS_TEST_FLAG") is expected
 
 
 def test_blank_description_is_rejected(client: TestClient) -> None:

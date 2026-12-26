@@ -270,6 +270,7 @@ describe('RunPage', () => {
 describe('NewRunPage', () => {
   it('goes to the new run’s page after a successful upload', async () => {
     fakeFetch({
+      'GET /api/info': { status: 200, body: { read_only: false, read_only_message: null } },
       'GET /api/samples': { status: 200, body: [] },
       'POST /api/runs': { status: 202, body: { run_id: RUN_ID, status: 'running' } },
       [`GET /api/runs/${RUN_ID}`]: { status: 200, body: summary() },
@@ -277,11 +278,35 @@ describe('NewRunPage', () => {
     renderAt('/')
 
     const user = userEvent.setup()
-    await user.upload(screen.getByLabelText('Dataset file'), new File(['a\n1\n'], 'titanic.csv'))
+    await user.upload(await screen.findByLabelText('Dataset file'), new File(['a\n1\n'], 'titanic.csv'))
     await user.type(screen.getByLabelText('What do you want to predict?'), 'Predict survival')
     await user.click(screen.getByRole('button', { name: 'Start run' }))
 
     expect(await screen.findByRole('heading', { name: 'Titanic-Dataset.csv' })).toBeInTheDocument()
     expect(FakeEventSource.latest().url).toBe(`/api/runs/${RUN_ID}/events`)
+  })
+
+  it('shows the read-only notice instead of the form on the public demo', async () => {
+    const message = 'This is a read-only demo: browse the finished runs.'
+    fakeFetch({ 'GET /api/info': { status: 200, body: { read_only: true, read_only_message: message } } })
+    renderAt('/')
+
+    const notice = await screen.findByRole('region', { name: 'Read-only demo' })
+    expect(notice).toHaveTextContent(message)
+    expect(within(notice).getByRole('link', { name: /GitHub/ })).toHaveAttribute('rel', 'noopener noreferrer')
+    expect(screen.queryByLabelText('Dataset file')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Start run' })).not.toBeInTheDocument()
+  })
+
+  it('falls back to the form when the server cannot say', async () => {
+    // An older server without /api/info: the form shows; the server has the final word.
+    fakeFetch({
+      'GET /api/info': { status: 404, body: { detail: 'Not Found' } },
+      'GET /api/samples': { status: 200, body: [] },
+    })
+    renderAt('/')
+
+    expect(await screen.findByLabelText('Dataset file')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Read-only demo' })).not.toBeInTheDocument()
   })
 })

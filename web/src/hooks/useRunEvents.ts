@@ -5,7 +5,8 @@
 // Components get a plain, ordered, duplicate-free list; the connection details live here.
 
 import { useEffect, useMemo, useState } from 'react'
-import { eventsUrl } from '../api'
+import { eventsUrl, getRun } from '../api'
+import { isStaticSite } from '../staticSite'
 import type { RunStatus, StageEvent } from '../types'
 
 /** connecting -> live -> ended, or error if the stream could not be opened at all. */
@@ -22,6 +23,23 @@ export function useRunEvents(runId: string) {
   // returns is the clean-up: React calls it when the page is left (or, in development,
   // between StrictMode's two mounts), so a connection never outlives its page.
   useEffect(() => {
+    if (isStaticSite()) {
+      // A static site has only finished runs and no stream: the run's saved summary
+      // already holds every event, so show them all at once.
+      let current = true
+      getRun(runId)
+        .then((summary) => {
+          if (!current) return
+          setByIndex(Object.fromEntries(summary.events.map((event) => [event.index, event])))
+          setEndStatus(summary.status)
+          setStream('ended')
+        })
+        .catch(() => current && setStream('error'))
+      return () => {
+        current = false
+      }
+    }
+
     const source = new EventSource(eventsUrl(runId))
 
     source.onopen = () => setStream('live')

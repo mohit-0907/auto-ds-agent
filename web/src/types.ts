@@ -127,3 +127,9 @@ export interface SampleDataset {
   description: string
   target: string // "" = let the agent infer it
 }
+
+/** GET /api/info: what this server allows. */
+export interface AppInfo {
+  read_only: boolean // the public demo: runs can be read, not started
+  read_only_message: string | null
+}

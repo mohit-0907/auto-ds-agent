@@ -1,0 +1,55 @@
+name: Demo site
+
+# The read-only demo on GitHub Pages: the frontend's static build plus the showcase runs'
+# API replies saved as files (scripts/export_static.py). No server, no secrets, no API key.
+# One-time setup: Settings -> Pages -> Source: "GitHub Actions".
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: # rebuild by hand from the Actions tab
+
+permissions:
+  contents: read
+  pages: write # publish to Pages
+  id-token: write # prove to Pages that this workflow is the one publishing
+
+concurrency:
+  group: pages
+  cancel-in-progress: false # never cut a deployment off halfway
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: uv sync --locked
+      - run: npm ci
+        working-directory: web
+      - run: npm run build:static
+        working-directory: web
+        env:
+          VITE_STATIC: "1" # read data/*.json instead of /api, #-links instead of paths
+      - run: uv run python scripts/export_static.py web/dist-static
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: web/dist-static
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

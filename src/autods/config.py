@@ -26,6 +26,25 @@ PROMPTS_DIR = PACKAGE_ROOT / "prompts"
 RUNS_DIR = PROJECT_ROOT / "runs"
 # The built React app (`cd web && npm run build`). `autods serve` serves it next to the API.
 WEB_DIST_DIR = PROJECT_ROOT / "web" / "dist"
+# Finished example runs, made by scripts/bake_showcase.py and copied into the Docker image's
+# runs/ folder, so a fresh container (or the public demo) has runs to look at.
+SHOWCASE_DIR = PROJECT_ROOT / "showcase" / "runs"
+
+# --- Deployment --------------------------------------------------------------
+# AUTODS_READ_ONLY=1: the web app shows past runs but refuses to start new ones. For the
+# public demo, which holds no API key: visitors can't spend money or reach the sandbox.
+
+
+def env_flag(name: str) -> bool:
+    """True when an environment variable says yes ("1", "true", "yes", "on"; any case)."""
+    return os.getenv(name, "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+READ_ONLY = env_flag("AUTODS_READ_ONLY")
+READ_ONLY_MESSAGE = (
+    "This is a read-only demo: browse the finished runs, or run the agent on your own data "
+    "with Docker (see the README)."
+)
 
 # --- Models ----------------------------------------------------------------
 # Model strings are "<provider>:<model-id>"; autods.llm.get_llm dispatches on the

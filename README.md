@@ -13,6 +13,10 @@ Server-Sent Events) take a CSV to a number-verified report, a leaderboard and a 
 model; a Docker image runs it all. CI runs the test suites and builds the image on every
 push. `PROJECT_PLAN.md` has the full phase breakdown.
 
+**Live demo (read-only): https://mohit-0907.github.io/auto-ds-agent/**: four finished runs
+with every step, the report and the generated code. It is a static site, so it cannot start
+runs; see [Public demo](#public-demo-read-only).
+
 ![A Titanic run in the web app: attempt 1 fails the sandbox's row-count check, the LLM repairs it on attempt 2, and Hist Gradient Boosting is recommended](docs/demo.gif)
 
 *A real run on the Titanic sample, recorded in [demo mode](#web-app): the first failure is
@@ -302,12 +306,42 @@ docker run --rm -p 127.0.0.1:8000:8000 --env-file .env -v autods-runs:/app/runs 
   The container's log says `http://0.0.0.0:8000`: that is the address inside the
   container, not one to open.
 - **`-v autods-runs:/app/runs`** keeps the run history in a named volume, so it survives
-  the container being removed. Without it, every run is lost with the container.
+  the container being removed. Without it, every run is lost with the container. A new
+  volume starts with the four example runs from `showcase/runs/` (see below).
 
 The image (about 1.3 GB, mostly scikit-learn, XGBoost, LightGBM and pandas) is built in
 two stages: Node builds the frontend, and only the built files are copied into a slim
 Python image, which runs as an ordinary user that can write to `runs/` and nowhere else.
 CI builds it and checks that it starts on every push.
+
+## Public demo (read-only)
+
+The public demo is a static website on GitHub Pages: no server, no API key. Visitors can
+open four finished runs and go through every tab: Results, Report, Steps and Feature code.
+Uploads are switched off, and the page shows a notice instead of the form.
+
+Why read-only: a public server running the agent would need an API key, and code inside
+the sandbox can read the server's environment (see Known limitations). Every visitor's run
+would also cost money. Finished runs never change, so they need no server at all.
+
+- **The example runs** are in `showcase/runs/`, made by `scripts/bake_showcase.py` (real
+  LLM calls, ~$0.10). It runs the four runs through the web app's own `RunManager`, then
+  copies them without local paths, trace links or `best_pipeline.joblib`: a public page
+  should not hand out pickles. The Titanic run's first feature attempt is broken on
+  purpose, the same staged fault as the demo GIF, so the demo shows a real repair. The
+  Dockerfile also copies these runs into every image.
+- **The static site** is the same React app built with `VITE_STATIC=1`
+  (`npm run build:static`). It reads `data/*.json` instead of calling `/api/...`, shows a
+  finished run's saved events instead of opening a live stream, and uses `#/runs/<id>`
+  addresses, because GitHub Pages has no server to answer a reload of `/runs/<id>`.
+  `scripts/export_static.py` writes `data/`: it asks the real API in-process (FastAPI's
+  `TestClient`, read-only, over `showcase/runs/`), so every file is exactly what the server
+  would send.
+- **Deploying** is `.github/workflows/pages.yml`, on every push to `main`: build, export,
+  publish. One-time setup: Settings → Pages → Source: "GitHub Actions".
+- **Read-only server mode** (`AUTODS_READ_ONLY=1`) does the same for a running server:
+  past runs are shown, `POST /api/runs` answers 403, and no key is needed. It is for
+  hosting the Docker image somewhere public; the static site does not use it.
 
 ## Monitoring
 

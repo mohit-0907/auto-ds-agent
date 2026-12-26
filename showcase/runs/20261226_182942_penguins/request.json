@@ -1,0 +1,6 @@
+{
+  "dataset": "penguins.csv",
+  "description": "Classify the penguin species",
+  "target_column": null,
+  "created_at": "2026-12-26T18:29:42"
+}
