@@ -1,5 +1,7 @@
 """Tests for the sandbox executor. These start real subprocesses (~1s each on Windows)."""
 
+import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -7,7 +9,7 @@ import pandas as pd
 import pytest
 
 from autods.config import SANDBOX_SAMPLE_ROWS
-from autods.sandbox.executor import _child_env, execute_fe_code, static_check
+from autods.sandbox.executor import RUNNER_PATH, _child_env, execute_fe_code, static_check
 
 GOOD_CODE = """
 import pandas as pd
@@ -44,7 +46,11 @@ def large() -> pd.DataFrame:
 
 
 def _run(code: str, df: pd.DataFrame, tmp_path: Path):
-    return execute_fe_code(code, df, "survived", tmp_path / "attempt")
+    result = execute_fe_code(code, df, "survived", tmp_path / "attempt")
+    # pytest shows this only when a test fails. Without it, a child that dies only on CI
+    # leaves nothing but "runtime_error" in the log: no message, no stderr.
+    print(result.model_dump_json(indent=2))
+    return result
 
 
 # --- Static checks: no process started ----------------------------------------------
@@ -182,6 +188,42 @@ def test_unrepresentable_output_is_reported_in_contract_terms(
 
     assert result.status == "invalid_output"
     assert expected in result.message
+
+
+@pytest.mark.parametrize(
+    ("body", "exit_code"),
+    [("return df", 0), ("return df.rename(columns={'age': 0})", 3), ("return df['missing']", 1)],
+    ids=["ok", "contract", "raised"],
+)
+def test_a_crash_during_interpreter_shutdown_cannot_change_the_exit_code(
+    small: pd.DataFrame, tmp_path: Path, body: str, exit_code: int
+) -> None:
+    """Found on Linux CI: ~3% of children aborted (exit -6) after finishing their work.
+
+    A native library's thread was still alive when Python shut down. atexit.register(abort)
+    forces that crash every time. The runner is called directly: static_check would
+    reject these imports.
+    """
+    code = tmp_path / "code.py"
+    code.write_text(
+        "import atexit, os\natexit.register(os.abort)\n"
+        f"def engineer_features(df, target_column):\n    {body}\n",
+        encoding="utf-8",
+    )
+    small.to_parquet(tmp_path / "in.parquet")
+    out = tmp_path / "out.parquet"
+
+    proc = subprocess.run(
+        [sys.executable, str(RUNNER_PATH), str(code), str(tmp_path / "in.parquet"), str(out),
+         "survived"],
+        capture_output=True, text=True, env=_child_env(), cwd=tmp_path, timeout=60,
+    )  # fmt: skip
+
+    assert proc.returncode == exit_code, proc.stderr
+    if exit_code == 0:
+        pd.testing.assert_frame_equal(pd.read_parquet(out), small)  # written in full
+    else:
+        assert proc.stderr.strip()  # the message is flushed, not lost
 
 
 def test_infinite_loop_is_killed(
