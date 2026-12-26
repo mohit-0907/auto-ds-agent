@@ -57,7 +57,7 @@ COPY datasets/ datasets/
 COPY --from=web /web/dist web/dist
 
 # Finished example runs (scripts/bake_showcase.py), so a new container has runs to show.
-# The public demo is this image with AUTODS_READ_ONLY=1: these runs and nothing else.
+# The public demo shows the same runs, as a static site (.github/workflows/pages.yml).
 COPY showcase/runs/ runs/
 
 # Run as an ordinary user. Everything above stays owned by root (read-only to the app);

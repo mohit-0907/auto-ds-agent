@@ -349,18 +349,20 @@ the agent works but can't tell good from great, and they don't answer the centra
 **DoD:** CLI, web and eval runs appear as traces with the run ID; `runs/eval_*_v2` JSONs
 reproduce the README tables; the README can answer "does the LLM help?" with a number.
 
-- **9.5 Read-only public demo** *(added 2026-12-26; chosen over live public runs)*: the
-  Docker image with `AUTODS_READ_ONLY=1` on a Hugging Face Docker Space; four baked runs
-  (`showcase/runs/`, `scripts/bake_showcase.py`); uploads refused (403) and replaced by a
-  notice; no API key on the server; `scripts/build_space.py` fills the Space repo.
-  **DoD:** the Space URL opens, every tab of every baked run works, a run cannot be started.
+- **9.5 Read-only public demo** *(added 2026-12-26; chosen over live public runs)*: a static
+  site on GitHub Pages (HF Docker Spaces turned out to need a paid plan): the frontend's
+  `VITE_STATIC` build + the showcase runs' API replies saved as JSON
+  (`scripts/export_static.py`), deployed by `.github/workflows/pages.yml`. Four baked runs
+  (`showcase/runs/`, `scripts/bake_showcase.py`); no server, no API key. Also a read-only
+  server mode (`AUTODS_READ_ONLY`, 403 on new runs) for hosting the image.
+  **DoD:** the Pages URL opens, every tab of every baked run works, a run cannot be started.
 
 **Later (not scoped; live public runs would need all three):** the sandbox runs as a
-separate user (sandboxed code can read the server's key from `/proc/1/environ`; a Space runs
-as one non-root user, so this needs a host with root, e.g. a VM) · public-mode guardrails
+separate user (sandboxed code can read the server's key from `/proc/1/environ`; needs a host
+where the app has root to switch users, e.g. a VM, not a single-user container host) · public-mode guardrails
 (daily budget cap, per-IP rate limit, per-visitor run history via an anonymous browser ID) ·
-durable run history (the Space's disk is wiped on restart: paid storage or an external
-store). Optional: a LangGraph checkpointer to resume runs interrupted by a restart (resumes a
+durable run history (free container hosts wipe the disk on restart: paid storage or an
+external store). Optional: a LangGraph checkpointer to resume runs interrupted by a restart (resumes a
 run; does not identify users).
 
 ---

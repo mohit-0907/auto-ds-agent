@@ -13,6 +13,10 @@ Server-Sent Events) take a CSV to a number-verified report, a leaderboard and a 
 model; a Docker image runs it all. CI runs the test suites and builds the image on every
 push. `PROJECT_PLAN.md` has the full phase breakdown.
 
+**Live demo (read-only): https://mohit-0907.github.io/auto-ds-agent/**: four finished runs
+with every step, the report and the generated code. It is a static site, so it cannot start
+runs; see [Public demo](#public-demo-read-only).
+
 ![A Titanic run in the web app: attempt 1 fails the sandbox's row-count check, the LLM repairs it on attempt 2, and Hist Gradient Boosting is recommended](docs/demo.gif)
 
 *A real run on the Titanic sample, recorded in [demo mode](#web-app): the first failure is
@@ -312,35 +316,32 @@ CI builds it and checks that it starts on every push.
 
 ## Public demo (read-only)
 
-The public demo runs this image with `AUTODS_READ_ONLY=1`, on a Hugging Face Docker Space.
-Visitors can open four finished runs and go through every tab: Results, Report, Steps and
-Feature code. Uploads are switched off: the page shows a notice instead of the form, and
-the API answers `POST /api/runs` with 403.
+The public demo is a static website on GitHub Pages: no server, no API key. Visitors can
+open four finished runs and go through every tab: Results, Report, Steps and Feature code.
+Uploads are switched off, and the page shows a notice instead of the form.
 
-Why read-only instead of live runs: a public server running the agent would need an API
-key, and code inside the sandbox can read the server's environment (see Known
-limitations). A Space runs as one non-root user, so the fix (a separate sandbox user) is
-not available there. Every visitor's run would also cost money. With no key on the
-server, there is nothing to steal and nothing to spend.
+Why read-only: a public server running the agent would need an API key, and code inside
+the sandbox can read the server's environment (see Known limitations). Every visitor's run
+would also cost money. Finished runs never change, so they need no server at all.
 
 - **The example runs** are in `showcase/runs/`, made by `scripts/bake_showcase.py` (real
   LLM calls, ~$0.10). It runs the four runs through the web app's own `RunManager`, then
   copies them without local paths, trace links or `best_pipeline.joblib`: a public page
   should not hand out pickles. The Titanic run's first feature attempt is broken on
   purpose, the same staged fault as the demo GIF, so the demo shows a real repair. The
-  Dockerfile copies these runs into every image.
-- **Deploying** (needs a Hugging Face account and a Docker Space):
-
-  ```bash
-  git clone https://huggingface.co/spaces/<user>/<space> ../autods-space
-  uv run python scripts/build_space.py ../autods-space
-  cd ../autods-space && git add -A && git commit -m "Update demo" && git push
-  ```
-
-  `build_space.py` copies only the git-tracked files the Dockerfile needs. It also writes
-  the Space's README, whose YAML header sets `sdk: docker` and `app_port: 8000`, and adds
-  `ENV AUTODS_READ_ONLY=1` to the Dockerfile, so read-only mode does not depend on a
-  setting in the Space. The Space then builds the image itself.
+  Dockerfile also copies these runs into every image.
+- **The static site** is the same React app built with `VITE_STATIC=1`
+  (`npm run build:static`). It reads `data/*.json` instead of calling `/api/...`, shows a
+  finished run's saved events instead of opening a live stream, and uses `#/runs/<id>`
+  addresses, because GitHub Pages has no server to answer a reload of `/runs/<id>`.
+  `scripts/export_static.py` writes `data/`: it asks the real API in-process (FastAPI's
+  `TestClient`, read-only, over `showcase/runs/`), so every file is exactly what the server
+  would send.
+- **Deploying** is `.github/workflows/pages.yml`, on every push to `main`: build, export,
+  publish. One-time setup: Settings → Pages → Source: "GitHub Actions".
+- **Read-only server mode** (`AUTODS_READ_ONLY=1`) does the same for a running server:
+  past runs are shown, `POST /api/runs` answers 403, and no key is needed. It is for
+  hosting the Docker image somewhere public; the static site does not use it.
 
 ## Monitoring
 

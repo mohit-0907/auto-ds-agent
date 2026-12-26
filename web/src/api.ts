@@ -1,6 +1,7 @@
 // The typed API client: every request the frontend makes goes through this file.
 // Components call these functions and never build URLs or parse responses themselves.
 
+import { isStaticSite, staticPath } from './staticSite'
 import type { AppInfo, RunCreated, RunListItem, RunSummary, SampleDataset } from './types'
 
 // Mirrors SUPPORTED_EXTENSIONS and MAX_DATASET_MB in src/autods/config.py. The browser
@@ -20,6 +21,12 @@ export class ApiError extends Error {
 
 /** Send a request; return the parsed JSON, or throw ApiError with the server's message. */
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
+  if (isStaticSite()) {
+    // No server: read the saved reply; anything not saved (e.g. a POST) is refused.
+    const file = init?.method && init.method !== 'GET' ? null : staticPath(url)
+    if (file === null) throw new ApiError(403, 'This static demo cannot start runs.')
+    url = file
+  }
   const response = await fetch(url, init)
   if (!response.ok) {
     let message = response.statusText || `Request failed (${response.status})`
@@ -74,7 +81,8 @@ export function listRuns(): Promise<RunListItem[]> {
 
 /** The download URL for one of a run's artifacts (an <a href> target, not fetched by code). */
 export function fileUrl(runId: string, name: string): string {
-  return `/api/runs/${encodeURIComponent(runId)}/files/${encodeURIComponent(name)}`
+  const url = `/api/runs/${encodeURIComponent(runId)}/files/${encodeURIComponent(name)}`
+  return isStaticSite() ? (staticPath(url) ?? url) : url
 }
 
 /** The live-events URL for one run, for the browser's EventSource (Task 7.4). */
